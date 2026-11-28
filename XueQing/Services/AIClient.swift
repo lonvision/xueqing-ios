@@ -165,7 +165,8 @@ struct AIClient {
         system: String, text: String, images: [Data], schema: [String: Any]?, maxTokens: Int
     ) throws -> URLRequest {
         var content: [[String: Any]] = []
-        for data in images {
+        for (i, data) in images.enumerated() {
+            content.append(["type": "text", "text": "第 \(i + 1) 页："])
             let source: [String: Any] = [
                 "type": "base64",
                 "media_type": "image/jpeg",
@@ -236,7 +237,8 @@ struct AIClient {
         }
 
         var userContent: [[String: Any]] = []
-        for data in images {
+        for (i, data) in images.enumerated() {
+            userContent.append(["type": "text", "text": "第 \(i + 1) 页："])
             let imageURL: [String: Any] = ["url": "data:image/jpeg;base64," + data.base64EncodedString()]
             userContent.append(["type": "image_url", "image_url": imageURL])
         }

@@ -25,6 +25,11 @@ enum HomeworkAnalyzer {
         - total：本次作业的题目总数（小题算一题）；correct：正确题数。
         - mistakes：每道错题一项。no 用照片上的题号；type 只能从给定的错误类型中选；
           point 写对应的知识点（10 字以内）；note 用一句话说明错在哪里。
+        - 每道错题还要标出位置，用于在照片上圈出来：
+          page 是错题所在照片的页码（从 1 开始，对应「第 N 页」）；
+          box 是框住这道题（题干和学生作答）的矩形，使用 0–1000 的归一化坐标：
+          照片左上角为 (0,0)，右下角为 (1000,1000)，x 向右、y 向下；
+          x1,y1 为矩形左上角，x2,y2 为矩形右下角。框尽量贴合，宁可稍大也不要漏掉作答内容。
         - summary：一句话评语（40 字以内），客观、具体，面向老师。
         """
 
@@ -43,6 +48,13 @@ enum HomeworkAnalyzer {
         var result = try AIClient.decodeJSON(AnalysisResult.self, from: text)
         result.total = max(result.total, 0)
         result.correct = min(max(result.correct, 0), result.total)
+        let pageCount = images.count
+        result.mistakes = result.mistakes.map { m in
+            var m = m
+            if let p = m.page, !(1...pageCount).contains(p) { m.page = nil }
+            if m.page == nil && pageCount == 1 && m.box != nil { m.page = 1 }
+            return m
+        }
         return result
     }
 
@@ -62,9 +74,21 @@ enum HomeworkAnalyzer {
                   "no": {"type": "string"},
                   "type": {"type": "string", "enum": \(typesJSON)},
                   "point": {"type": "string"},
-                  "note": {"type": "string"}
+                  "note": {"type": "string"},
+                  "page": {"type": "integer"},
+                  "box": {
+                    "type": "object",
+                    "properties": {
+                      "x1": {"type": "integer"},
+                      "y1": {"type": "integer"},
+                      "x2": {"type": "integer"},
+                      "y2": {"type": "integer"}
+                    },
+                    "required": ["x1", "y1", "x2", "y2"],
+                    "additionalProperties": false
+                  }
                 },
-                "required": ["no", "type", "point", "note"],
+                "required": ["no", "type", "point", "note", "page", "box"],
                 "additionalProperties": false
               }
             },

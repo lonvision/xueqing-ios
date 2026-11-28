@@ -133,3 +133,9 @@ extension Bundle {
         return (ats?["NSAllowsArbitraryLoads"] as? Bool) == true
     }
 }
+
+extension Array {
+    subscript(safe index: Int) -> Element? {
+        indices.contains(index) ? self[index] : nil
+    }
+}

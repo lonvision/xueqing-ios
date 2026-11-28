@@ -75,9 +75,69 @@ struct Mistake: Codable, Hashable, Identifiable {
     var type: String
     var point: String
     var note: String
+    /// 错题在第几页照片（从 1 开始）；没有定位时为 nil
+    var page: Int? = nil
+    /// 错题在照片上的位置（0–1000 归一化坐标）；没有定位时为 nil
+    var box: MarkBox? = nil
 
     enum CodingKeys: String, CodingKey {
-        case no, type, point, note
+        case no, type, point, note, page, box
+    }
+
+    var hasMark: Bool { page != nil && box != nil }
+}
+
+extension Mistake {
+    /// 宽松解码：位置信息格式不对时只丢掉圈注，不影响整份批改结果
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        no = (try? c.decode(String.self, forKey: .no))
+            ?? (try? c.decode(Int.self, forKey: .no)).map { String($0) } ?? ""
+        type = (try? c.decode(String.self, forKey: .type)) ?? ""
+        point = (try? c.decode(String.self, forKey: .point)) ?? ""
+        note = (try? c.decode(String.self, forKey: .note)) ?? ""
+        page = try? c.decodeIfPresent(Int.self, forKey: .page)
+        box = (try? c.decodeIfPresent(MarkBox.self, forKey: .box))?.normalized()
+    }
+}
+
+/// 矩形区域，坐标范围 0–1000（左上角 0,0，右下角 1000,1000）
+struct MarkBox: Codable, Hashable {
+    var x1: Int
+    var y1: Int
+    var x2: Int
+    var y2: Int
+
+    init(x1: Int, y1: Int, x2: Int, y2: Int) {
+        self.x1 = x1
+        self.y1 = y1
+        self.x2 = x2
+        self.y2 = y2
+    }
+
+    /// 修正顺序和范围；太小或越界的框视为无效
+    func normalized() -> MarkBox? {
+        let xs = [x1, x2].sorted()
+        let ys = [y1, y2].sorted()
+        guard xs[0] >= 0, ys[0] >= 0, xs[1] <= 1000, ys[1] <= 1000,
+              xs[1] - xs[0] >= 5, ys[1] - ys[0] >= 5
+        else { return nil }
+        return MarkBox(x1: xs[0], y1: ys[0], x2: xs[1], y2: ys[1])
+    }
+}
+
+extension MarkBox {
+    /// 兼容模型返回小数或 0–1 比例坐标
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let values = try [CodingKeys.x1, .y1, .x2, .y2].map { try c.decode(Double.self, forKey: $0) }
+        let scale: Double = values.allSatisfy { $0 >= 0 && $0 <= 1.0 } ? 1000 : 1
+        self.init(
+            x1: Int((values[0] * scale).rounded()),
+            y1: Int((values[1] * scale).rounded()),
+            x2: Int((values[2] * scale).rounded()),
+            y2: Int((values[3] * scale).rounded())
+        )
     }
 }
 

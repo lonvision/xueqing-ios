@@ -7,9 +7,23 @@ struct SubmissionDetailView: View {
 
     @State private var images: [UIImage] = []
     @State private var mistakes: [Mistake] = []
+    @State private var annotated: [UIImage] = []
+    @State private var showMarks = true
+    @State private var currentPage = 0
     @State private var previewIndex: Int?
     @State private var confirmingRegrade = false
+    @State private var saving = false
+    @State private var notice: String?
     private let errorTypes = AppConfig.errorTypes
+
+    private var hasMarks: Bool {
+        submission.status == .done && mistakes.contains(where: \.hasMark)
+    }
+
+    /// 当前显示的图片：有圈注且打开开关时显示圈注版
+    private var displayImages: [UIImage] {
+        hasMarks && showMarks && annotated.count == images.count ? annotated : images
+    }
 
     var body: some View {
         Form {
@@ -17,20 +31,54 @@ struct SubmissionDetailView: View {
                 if images.isEmpty {
                     Text("没有找到照片").foregroundStyle(.secondary)
                 } else {
-                    TabView {
-                        ForEach(images.indices, id: \.self) { i in
-                            Image(uiImage: images[i])
+                    TabView(selection: $currentPage) {
+                        ForEach(displayImages.indices, id: \.self) { i in
+                            Image(uiImage: displayImages[i])
                                 .resizable()
                                 .scaledToFit()
                                 .onTapGesture { previewIndex = i }
+                                .tag(i)
                         }
                     }
                     .tabViewStyle(.page)
                     .indexViewStyle(.page(backgroundDisplayMode: .always))
                     .frame(height: 380)
                 }
+
+                if hasMarks {
+                    Toggle("显示错题圈注", isOn: $showMarks)
+                }
+                if !images.isEmpty {
+                    HStack {
+                        Button {
+                            Task { await save([displayImages[safe: currentPage]].compactMap { $0 }) }
+                        } label: {
+                            Label("保存本页", systemImage: "square.and.arrow.down")
+                        }
+                        Spacer()
+                        if images.count > 1 {
+                            Button {
+                                Task { await save(displayImages) }
+                            } label: {
+                                Label("全部保存", systemImage: "square.and.arrow.down.on.square")
+                            }
+                            Spacer()
+                        }
+                        if let image = displayImages[safe: currentPage] {
+                            ShareLink(
+                                item: Image(uiImage: image),
+                                preview: SharePreview(shareTitle, image: Image(uiImage: image))
+                            ) {
+                                Label("分享", systemImage: "square.and.arrow.up")
+                            }
+                        }
+                    }
+                    .buttonStyle(.borderless)
+                    .disabled(saving)
+                }
             } footer: {
-                Text("\(submission.student?.name ?? "") · \(submission.date.shortLabel) · 共 \(submission.imageFileNames.count) 页，点图片可放大")
+                Text("\(submission.student?.name ?? "") · \(submission.date.shortLabel) · 共 \(submission.imageFileNames.count) 页，点图片可放大。"
+                     + (hasMarks && showMarks ? "保存和分享的是圈注后的图片。" : ""))
             }
 
             Section {
@@ -87,6 +135,20 @@ struct SubmissionDetailView: View {
                             TextField("说明", text: $m.note, axis: .vertical)
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
+                            if let page = m.page, m.box != nil {
+                                HStack {
+                                    Label("已在第 \(page) 页圈出", systemImage: "circle.dashed")
+                                        .font(.caption)
+                                        .foregroundStyle(.red)
+                                    Spacer()
+                                    Button("去掉圈注") {
+                                        m.box = nil
+                                        m.page = nil
+                                    }
+                                    .font(.caption)
+                                    .buttonStyle(.borderless)
+                                }
+                            }
                         }
                     }
                     .onDelete { mistakes.remove(atOffsets: $0) }
@@ -112,9 +174,19 @@ struct SubmissionDetailView: View {
         .onAppear {
             images = submission.imageFileNames.compactMap { ImageStore.load($0) }
             mistakes = submission.mistakes
+            refreshAnnotated()
         }
         .onChange(of: mistakes) { _, newValue in
             submission.mistakes = newValue
+            refreshAnnotated()
+        }
+        .alert("提示", isPresented: Binding(
+            get: { notice != nil },
+            set: { if !$0 { notice = nil } }
+        )) {
+            Button("好", role: .cancel) {}
+        } message: {
+            Text(notice ?? "")
         }
         .onChange(of: submission.statusRaw) { _, _ in
             mistakes = submission.mistakes
@@ -132,7 +204,29 @@ struct SubmissionDetailView: View {
             get: { previewIndex.map { PreviewItem(index: $0) } },
             set: { previewIndex = $0?.index }
         )) { item in
-            ImagePreview(image: images[item.index]) { previewIndex = nil }
+            ImagePreview(image: displayImages[safe: item.index] ?? images[item.index]) { previewIndex = nil }
+        }
+    }
+
+    private var shareTitle: String {
+        "\(submission.student?.name ?? "作业") \(submission.subject) \(submission.date.dayLabel)"
+    }
+
+    private func refreshAnnotated() {
+        annotated = images.enumerated().map { index, image in
+            ImageAnnotator.render(image, mistakes: mistakes, pageIndex: index)
+        }
+    }
+
+    private func save(_ list: [UIImage]) async {
+        guard !list.isEmpty else { return }
+        saving = true
+        defer { saving = false }
+        do {
+            try await PhotoSaver.save(list)
+            notice = "已保存 \(list.count) 张图片到相册。"
+        } catch {
+            notice = error.localizedDescription
         }
     }
 
