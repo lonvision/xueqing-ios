@@ -29,9 +29,9 @@ targets:
         NSPhotoLibraryUsageDescription: 用于从相册导入作业照片
         ITSAppUsesNonExemptEncryption: false
         # 允许连接 http 地址（如局域网内自建的 AI 中转 / 本地模型）
+        # 注意：不要再加 NSAllowsLocalNetworking 等键，iOS 规定它们存在时会忽略 NSAllowsArbitraryLoads
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
-          NSAllowsLocalNetworking: true
         NSLocalNetworkUsageDescription: 用于连接局域网内的 AI 服务
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
