@@ -13,6 +13,7 @@ enum AppConfig {
         static let errorTypes = "analysis.errorTypes"
         static let grade = "teaching.grade"
         static let audience = "report.audience"
+        static let autoAnalyze = "capture.autoAnalyze"
     }
 
     static let defaultErrorTypes = ["计算错误", "概念不清", "审题错误", "步骤缺失", "书写不规范", "未完成"]
@@ -21,6 +22,11 @@ enum AppConfig {
 
     static var grade: String {
         defaults.string(forKey: Keys.grade) ?? ""
+    }
+
+    /// 拍完照后是否自动加入 AI 批改（默认关闭，只存储）
+    static var autoAnalyze: Bool {
+        defaults.bool(forKey: Keys.autoAnalyze)
     }
 
     /// "家长" 或 "老师"

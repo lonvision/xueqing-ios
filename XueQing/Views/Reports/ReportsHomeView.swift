@@ -42,6 +42,17 @@ struct ReportsHomeView: View {
                 if let group = selectedClass {
                     classOverview(group)
 
+                    let ungraded = ungradedSubmissions(group)
+                    if !ungraded.isEmpty {
+                        Section {
+                            Button("AI 批改本周未批改的（\(ungraded.count) 份）", systemImage: "sparkles") {
+                                AnalysisCoordinator.shared.enqueueAll(ungraded)
+                            }
+                        } footer: {
+                            Text("周报只统计已批改的作业。也可以进入单份作业手动录入结果。")
+                        }
+                    }
+
                     Section {
                         Button {
                             Task { await generateAll(group) }
@@ -78,7 +89,7 @@ struct ReportsHomeView: View {
         let stats = ReportGenerator.stats(subs)
         Section("全班概况") {
             HStack(spacing: 12) {
-                StatTile(title: "已分析作业", value: "\(stats.submissionCount)")
+                StatTile(title: "已批改作业", value: "\(stats.submissionCount)")
                 StatTile(title: "平均正确率", value: stats.accuracyText)
             }
             .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
@@ -107,7 +118,7 @@ struct ReportsHomeView: View {
             HStack {
                 Text(student.name)
                 Spacer()
-                Text("\(count) 份作业").font(.caption).foregroundStyle(.secondary)
+                Text("\(count) 份已批改").font(.caption).foregroundStyle(.secondary)
                 if generatingIDs.contains(student.persistentModelID) {
                     ProgressView()
                 } else {
@@ -116,6 +127,12 @@ struct ReportsHomeView: View {
                         .disabled(count == 0)
                 }
             }
+        }
+    }
+
+    private func ungradedSubmissions(_ group: ClassGroup) -> [Submission] {
+        group.students.flatMap { student in
+            student.submissions.filter { $0.needsGrading && Week.contains($0.date, weekStart: weekStart) }
         }
     }
 

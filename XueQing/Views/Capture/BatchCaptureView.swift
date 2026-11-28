@@ -65,7 +65,9 @@ struct BatchCaptureView: View {
                     ContentUnavailableView(
                         "全部完成",
                         systemImage: "checkmark.seal",
-                        description: Text("本次录入 \(capturedIDs.count) 份，正在后台分析")
+                        description: Text(AppConfig.autoAnalyze
+                            ? "本次录入 \(capturedIDs.count) 份，正在后台 AI 批改"
+                            : "本次录入 \(capturedIDs.count) 份，已保存。需要时可在列表里点「AI 批改」")
                     )
                     Button("返回") { dismiss() }
                         .buttonStyle(.borderedProminent)
@@ -117,7 +119,9 @@ struct BatchCaptureView: View {
             submission.imageFileNames = names
             try context.save()
             capturedIDs.insert(student.persistentModelID)
-            AnalysisCoordinator.shared.enqueue(submission)
+            if AppConfig.autoAnalyze {
+                AnalysisCoordinator.shared.enqueue(submission)
+            }
             index += 1
         } catch {
             errorText = error.localizedDescription

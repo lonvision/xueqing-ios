@@ -147,9 +147,16 @@ struct ProviderEditView: View {
                 } header: {
                     Text("连接")
                 } footer: {
-                    Text(draft.kind == .anthropic
-                         ? "地址填到域名即可，例如 https://api.anthropic.com，程序会自动拼接 /v1/messages。"
-                         : "地址一般以 /v1 结尾（以平台文档为准），程序会自动拼接 /chat/completions。Key 只保存在本机钥匙串。")
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(draft.kind == .anthropic
+                             ? "地址填到域名即可，例如 https://api.anthropic.com，程序会自动拼接 /v1/messages。"
+                             : "地址一般以 /v1 结尾（以平台文档为准），程序会自动拼接 /chat/completions。Key 只保存在本机钥匙串。")
+                        Text("支持 http 和 https，例如局域网地址 http://192.168.1.10:8000/v1。")
+                        if draft.baseURL.trimmed.lowercased().hasPrefix("http://") {
+                            Label("http 不加密：API Key 和作业照片会以明文传输，建议只在家里或学校的局域网内使用。", systemImage: "exclamationmark.triangle")
+                                .foregroundStyle(.orange)
+                        }
+                    }
                 }
 
                 Section {

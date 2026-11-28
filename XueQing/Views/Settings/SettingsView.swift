@@ -4,6 +4,7 @@ struct SettingsView: View {
     @ObservedObject private var store = ProviderStore.shared
     @AppStorage(AppConfig.Keys.grade) private var grade = ""
     @AppStorage(AppConfig.Keys.audience) private var audience = "家长"
+    @AppStorage(AppConfig.Keys.autoAnalyze) private var autoAnalyze = false
 
     @State private var errorTypes = AppConfig.errorTypes
     @State private var newType = ""
@@ -42,6 +43,16 @@ struct SettingsView: View {
                     Text("AI 服务")
                 } footer: {
                     Text("批改作业需要支持图片的模型；周报只处理文字，可以选更便宜的服务。")
+                }
+
+                Section {
+                    Toggle("拍完照自动 AI 批改", isOn: $autoAnalyze)
+                } header: {
+                    Text("批改方式")
+                } footer: {
+                    Text(autoAnalyze
+                         ? "拍完每份作业会立即加入 AI 批改队列。"
+                         : "拍完只保存照片。需要时在作业详情、今日列表、学生页或报告页点「AI 批改」，也可以手动录入结果。")
                 }
 
                 Section("教学信息") {

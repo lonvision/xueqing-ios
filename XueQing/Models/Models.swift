@@ -49,14 +49,22 @@ final class Student {
 // MARK: - 一次作业提交（可包含多页照片）
 
 enum AnalysisStatus: String, Codable {
-    case pending, analyzing, done, failed
+    /// 只拍照存储，还没有批改
+    case unanalyzed
+    /// 已加入 AI 批改队列
+    case pending
+    case analyzing
+    /// 已有批改结果（AI 批改或手动录入）
+    case done
+    case failed
 
     var label: String {
         switch self {
+        case .unanalyzed: "未批改"
         case .pending: "排队中"
-        case .analyzing: "分析中"
-        case .done: "已分析"
-        case .failed: "失败"
+        case .analyzing: "AI 批改中"
+        case .done: "已批改"
+        case .failed: "批改失败"
         }
     }
 }
@@ -79,7 +87,7 @@ final class Submission {
     var subject: String
     var title: String
     var imageFileNames: [String] = []
-    var statusRaw: String = AnalysisStatus.pending.rawValue
+    var statusRaw: String = AnalysisStatus.unanalyzed.rawValue
     var errorMessage: String?
     var totalCount: Int = 0
     var correctCount: Int = 0
@@ -106,6 +114,16 @@ final class Submission {
         set {
             mistakesData = try? JSONEncoder().encode(newValue)
         }
+    }
+
+    /// 还没有批改结果（未批改或 AI 批改失败）
+    var needsGrading: Bool {
+        status == .unanalyzed || status == .failed
+    }
+
+    /// 正在 AI 批改队列中
+    var isGrading: Bool {
+        status == .pending || status == .analyzing
     }
 
     var accuracy: Double? {

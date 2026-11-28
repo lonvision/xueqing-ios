@@ -19,6 +19,7 @@ struct StatusBadge: View {
 
     private var color: Color {
         switch status {
+        case .unanalyzed: .orange
         case .pending: .gray
         case .analyzing: .blue
         case .done: .green

@@ -8,6 +8,7 @@ struct SubmissionDetailView: View {
     @State private var images: [UIImage] = []
     @State private var mistakes: [Mistake] = []
     @State private var previewIndex: Int?
+    @State private var confirmingRegrade = false
     private let errorTypes = AppConfig.errorTypes
 
     var body: some View {
@@ -32,17 +33,37 @@ struct SubmissionDetailView: View {
                 Text("\(submission.student?.name ?? "") · \(submission.date.shortLabel) · 共 \(submission.imageFileNames.count) 页，点图片可放大")
             }
 
-            Section("分析") {
+            Section {
                 HStack {
                     StatusBadge(status: submission.status)
                     Spacer()
-                    Button("重新分析") {
-                        AnalysisCoordinator.shared.enqueue(submission)
+                    if submission.isGrading {
+                        ProgressView()
                     }
-                    .disabled(submission.status == .analyzing || submission.status == .pending)
                 }
                 if let message = submission.errorMessage, submission.status == .failed {
                     Text(message).font(.footnote).foregroundStyle(.red)
+                }
+                if !submission.isGrading {
+                    Button(submission.status == .done ? "重新 AI 批改" : "AI 批改", systemImage: "sparkles") {
+                        if submission.status == .done {
+                            confirmingRegrade = true
+                        } else {
+                            AnalysisCoordinator.shared.enqueue(submission)
+                        }
+                    }
+                }
+                if submission.needsGrading {
+                    Button("手动录入结果", systemImage: "square.and.pencil") {
+                        submission.errorMessage = nil
+                        submission.status = .done
+                    }
+                }
+            } header: {
+                Text("批改")
+            } footer: {
+                if submission.needsGrading {
+                    Text("照片已保存。可以让 AI 批改，也可以自己录入题数、正确数和错题。")
                 }
             }
 
@@ -100,6 +121,12 @@ struct SubmissionDetailView: View {
         }
         .onChange(of: submission.totalCount) { _, total in
             if submission.correctCount > total { submission.correctCount = total }
+        }
+        .confirmationDialog("重新 AI 批改会覆盖当前结果（包括你手动改过的内容）", isPresented: $confirmingRegrade, titleVisibility: .visible) {
+            Button("重新批改", role: .destructive) {
+                AnalysisCoordinator.shared.enqueue(submission)
+            }
+            Button("取消", role: .cancel) {}
         }
         .fullScreenCover(item: Binding(
             get: { previewIndex.map { PreviewItem(index: $0) } },

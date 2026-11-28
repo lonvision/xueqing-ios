@@ -24,7 +24,7 @@ struct StudentDetailView: View {
         List {
             Section("本周") {
                 HStack(spacing: 12) {
-                    StatTile(title: "已分析作业", value: "\(thisWeekStats.submissionCount)")
+                    StatTile(title: "已批改作业", value: "\(thisWeekStats.submissionCount)")
                     StatTile(title: "正确率", value: thisWeekStats.accuracyText)
                 }
                 .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
@@ -57,6 +57,12 @@ struct StudentDetailView: View {
             }
 
             Section("作业记录") {
+                let ungraded = submissions.filter(\.needsGrading)
+                if !ungraded.isEmpty {
+                    Button("AI 批改未批改的（\(ungraded.count) 份）", systemImage: "sparkles") {
+                        AnalysisCoordinator.shared.enqueueAll(ungraded)
+                    }
+                }
                 ForEach(submissions) { sub in
                     NavigationLink(value: sub) { SubmissionRow(submission: sub) }
                 }

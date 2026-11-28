@@ -17,6 +17,8 @@ struct XueQingApp: App {
 }
 
 struct RootView: View {
+    @Environment(\.modelContext) private var context
+
     var body: some View {
         TabView {
             CaptureHomeView()
@@ -27,6 +29,9 @@ struct RootView: View {
                 .tabItem { Label("报告", systemImage: "doc.text.magnifyingglass") }
             SettingsView()
                 .tabItem { Label("设置", systemImage: "gearshape") }
+        }
+        .task {
+            AnalysisCoordinator.shared.resetInterrupted(in: context)
         }
     }
 }

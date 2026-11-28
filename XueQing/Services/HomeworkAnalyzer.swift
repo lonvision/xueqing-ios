@@ -98,6 +98,27 @@ final class AnalysisCoordinator {
         pump()
     }
 
+    /// 批量加入批改队列（只处理还没有结果的）
+    func enqueueAll(_ submissions: [Submission]) {
+        for submission in submissions where submission.needsGrading {
+            enqueue(submission)
+        }
+    }
+
+    /// App 启动时调用：上次退出时还在队列里的作业，恢复为「未批改」
+    func resetInterrupted(in context: ModelContext) {
+        let pending = AnalysisStatus.pending.rawValue
+        let analyzing = AnalysisStatus.analyzing.rawValue
+        let descriptor = FetchDescriptor<Submission>(
+            predicate: #Predicate { $0.statusRaw == pending || $0.statusRaw == analyzing }
+        )
+        guard let stuck = try? context.fetch(descriptor), !stuck.isEmpty else { return }
+        for submission in stuck where !queuedIDs.contains(submission.persistentModelID) {
+            submission.status = .unanalyzed
+        }
+        try? context.save()
+    }
+
     private func pump() {
         while active < maxConcurrent, !queue.isEmpty {
             let submission = queue.removeFirst()

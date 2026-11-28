@@ -31,7 +31,7 @@ struct WeeklyStats {
 
 enum ReportError: LocalizedError {
     case noData
-    var errorDescription: String? { "这一周还没有分析完成的作业。" }
+    var errorDescription: String? { "这一周还没有已批改的作业。请先 AI 批改或手动录入结果。" }
 }
 
 enum ReportGenerator {
