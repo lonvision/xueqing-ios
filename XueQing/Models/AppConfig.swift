@@ -126,4 +126,10 @@ extension Bundle {
         let b = infoDictionary?["CFBundleVersion"] as? String ?? "-"
         return "\(v) (\(b))"
     }
+
+    /// 打包进 App 的配置是否允许 http（用于排查 ATS 拦截）
+    var allowsHTTP: Bool {
+        let ats = infoDictionary?["NSAppTransportSecurity"] as? [String: Any]
+        return (ats?["NSAllowsArbitraryLoads"] as? Bool) == true
+    }
 }

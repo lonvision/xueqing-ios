@@ -11,6 +11,7 @@ enum AIError: LocalizedError {
     case truncated
     case emptyResponse
     case badResponse(String)
+    case network(String, URLError)
 
     var errorDescription: String? {
         switch self {
@@ -24,7 +25,32 @@ enum AIError: LocalizedError {
         case .truncated: "输出过长被截断，请减少照片数量后重试。"
         case .emptyResponse: "模型没有返回内容。"
         case let .badResponse(detail): "无法解析返回结果：\(detail)"
+        case let .network(url, error): Self.networkMessage(url: url, error: error)
         }
+    }
+
+    private static func networkMessage(url: String, error: URLError) -> String {
+        let finalURL = error.failingURL?.absoluteString ?? url
+        let redirected = finalURL != url ? "\n实际访问：\(finalURL)（发生了跳转）" : ""
+        let reason: String
+        switch error.code {
+        case .appTransportSecurityRequiresSecureConnection:
+            reason = Bundle.main.allowsHTTP
+                ? "系统拦截了 http 请求。请把错误截图发给开发者。"
+                : "当前安装的版本不允许 http。请安装最新版本（设置 → 关于 →「http 访问」应显示「已允许」）。"
+        case .cannotConnectToHost, .cannotFindHost:
+            reason = "连不上服务器。请检查地址和端口，手机和服务器是否在同一网络，以及是否允许了「本地网络」权限。"
+        case .timedOut:
+            reason = "请求超时。服务器响应太慢或网络不通。"
+        case .notConnectedToInternet:
+            reason = "手机没有联网。"
+        case .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasBadDate,
+             .serverCertificateNotYetValid, .serverCertificateHasUnknownRoot:
+            reason = "https 证书或加密连接有问题。自签证书的服务请改用 http 地址。"
+        default:
+            reason = error.localizedDescription
+        }
+        return "\(reason)\n请求地址：\(url)\(redirected)\n（错误码 \(error.code.rawValue)）"
     }
 }
 
@@ -68,7 +94,13 @@ struct AIClient {
             request = try openAIRequest(system: system, text: text, images: images, schema: schema)
         }
 
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await URLSession.shared.data(for: request)
+        } catch let error as URLError {
+            throw AIError.network(request.url?.absoluteString ?? "", error)
+        }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {
             throw AIError.http(status, Self.errorMessage(from: data))

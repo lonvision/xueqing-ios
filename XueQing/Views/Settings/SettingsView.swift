@@ -95,6 +95,7 @@ struct SettingsView: View {
 
                 Section("关于") {
                     LabeledContent("版本", value: Bundle.main.appVersion)
+                    LabeledContent("http 访问", value: Bundle.main.allowsHTTP ? "已允许" : "未允许")
                 }
             }
             .navigationTitle("设置")
