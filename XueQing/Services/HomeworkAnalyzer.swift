@@ -11,9 +11,8 @@ struct AnalysisResult: Decodable {
 /// 把作业照片交给 AI，得到固定格式的批改结果。
 /// 注意：不会把学生姓名发给 AI。
 enum HomeworkAnalyzer {
-    static func analyze(images: [Data], subject: String, title: String) async throws -> AnalysisResult {
-        guard !images.isEmpty else { throw ClaudeError.badResponse("没有找到照片文件") }
-        let client = try ClaudeClient.fromSettings()
+    static func analyze(images: [Data], subject: String, title: String, client: AIClient) async throws -> AnalysisResult {
+        guard !images.isEmpty else { throw AIError.badResponse("没有找到照片文件") }
         let errorTypes = AppConfig.errorTypes
         let grade = AppConfig.grade
 
@@ -29,22 +28,22 @@ enum HomeworkAnalyzer {
         - summary：一句话评语（40 字以内），客观、具体，面向老师。
         """
 
-        var content: [[String: Any]] = images.map { ClaudeClient.jpegBlock($0) }
-        content.append(ClaudeClient.textBlock("""
+        let prompt = """
         科目：\(subject)
         作业：\(title.isEmpty ? "日常作业" : title)
         共 \(images.count) 页照片，请批改。
-        """))
+        """
 
-        let text = try await client.complete(system: system, content: content, schema: schema(errorTypes: errorTypes))
-        do {
-            var result = try JSONDecoder().decode(AnalysisResult.self, from: Data(text.utf8))
-            result.total = max(result.total, 0)
-            result.correct = min(max(result.correct, 0), result.total)
-            return result
-        } catch {
-            throw ClaudeError.badResponse(error.localizedDescription)
-        }
+        let text = try await client.complete(
+            system: system,
+            text: prompt,
+            images: images,
+            schema: schema(errorTypes: errorTypes)
+        )
+        var result = try AIClient.decodeJSON(AnalysisResult.self, from: text)
+        result.total = max(result.total, 0)
+        result.correct = min(max(result.correct, 0), result.total)
+        return result
     }
 
     static func schema(errorTypes: [String]) -> [String: Any] {
@@ -115,11 +114,13 @@ final class AnalysisCoordinator {
     private func run(_ submission: Submission) async {
         submission.status = .analyzing
         do {
+            let client = try AIClient.make(for: .analysis)
             let images = submission.imageFileNames.compactMap { ImageStore.data($0) }
             let result = try await HomeworkAnalyzer.analyze(
                 images: images,
                 subject: submission.subject,
-                title: submission.title
+                title: submission.title,
+                client: client
             )
             submission.totalCount = result.total
             submission.correctCount = result.correct

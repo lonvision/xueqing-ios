@@ -1,58 +1,47 @@
 import SwiftUI
 
 struct SettingsView: View {
-    @State private var apiKey = KeychainStore.load() ?? ""
-    @AppStorage(AppConfig.Keys.model) private var model = AppConfig.defaultModel
-    @AppStorage(AppConfig.Keys.baseURL) private var baseURL = AppConfig.defaultBaseURL
+    @ObservedObject private var store = ProviderStore.shared
     @AppStorage(AppConfig.Keys.grade) private var grade = ""
     @AppStorage(AppConfig.Keys.audience) private var audience = "家长"
 
     @State private var errorTypes = AppConfig.errorTypes
     @State private var newType = ""
-    @State private var testing = false
-    @State private var testResult: String?
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    SecureField("API Key", text: $apiKey)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .onChange(of: apiKey) { _, value in KeychainStore.save(value.trimmed) }
-
-                    Button {
-                        Task { await testConnection() }
-                    } label: {
-                        if testing {
-                            HStack { ProgressView(); Text("测试中…") }
-                        } else {
-                            Text("测试连接")
+                    Picker("作业批改", selection: roleBinding(.analysis)) {
+                        ForEach(store.providers) { p in
+                            Text(p.name).tag(Optional(p.id))
                         }
                     }
-                    .disabled(testing || apiKey.trimmed.isEmpty)
+                    Picker("周报生成", selection: roleBinding(.report)) {
+                        ForEach(store.providers) { p in
+                            Text(p.name).tag(Optional(p.id))
+                        }
+                    }
+                    NavigationLink {
+                        ProviderListView()
+                    } label: {
+                        LabeledContent("管理 AI 服务", value: "\(store.providers.count) 个")
+                    }
 
-                    if let testResult {
-                        Text(testResult).font(.footnote).foregroundStyle(.secondary)
+                    if let p = store.provider(for: .analysis), !p.supportsVision {
+                        Label("「\(p.name)」不支持图片，不能批改作业", systemImage: "exclamationmark.triangle")
+                            .foregroundStyle(.orange)
+                            .font(.footnote)
+                    }
+                    ForEach(unconfiguredInUse, id: \.id) { p in
+                        Label("「\(p.name)」还没填完（模型或 API Key）", systemImage: "exclamationmark.circle")
+                            .foregroundStyle(.orange)
+                            .font(.footnote)
                     }
                 } header: {
                     Text("AI 服务")
                 } footer: {
-                    Text("Key 只保存在本机钥匙串里，不会上传到别处。")
-                }
-
-                Section {
-                    TextField("模型", text: $model)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    TextField("API 地址", text: $baseURL)
-                        .keyboardType(.URL)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                } header: {
-                    Text("模型与地址")
-                } footer: {
-                    Text("默认 \(AppConfig.defaultModel)。想省钱可以改成 claude-haiku-5-5，先用真实作业对比一下准确率。用自建中转时修改 API 地址。")
+                    Text("批改作业需要支持图片的模型；周报只处理文字，可以选更便宜的服务。")
                 }
 
                 Section("教学信息") {
@@ -101,19 +90,25 @@ struct SettingsView: View {
         }
     }
 
-    private func testConnection() async {
-        testing = true
-        defer { testing = false }
-        do {
-            let client = try ClaudeClient.fromSettings()
-            let reply = try await client.complete(
-                system: "你是连接测试助手。",
-                content: [ClaudeClient.textBlock("请只回复：连接成功")],
-                maxTokens: 2000
-            )
-            testResult = "✅ \(reply.trimmed)（\(client.model)）"
-        } catch {
-            testResult = "❌ \(error.localizedDescription)"
+    private var unconfiguredInUse: [AIProvider] {
+        var result: [AIProvider] = []
+        for role in [AIRole.analysis, AIRole.report] {
+            if let p = store.provider(for: role), !p.isConfigured, !result.contains(where: { $0.id == p.id }) {
+                result.append(p)
+            }
         }
+        return result
+    }
+
+    private func roleBinding(_ role: AIRole) -> Binding<UUID?> {
+        Binding(
+            get: { store.provider(for: role)?.id },
+            set: { id in
+                switch role {
+                case .analysis: store.analysisProviderID = id
+                case .report: store.reportProviderID = id
+                }
+            }
+        )
     }
 }

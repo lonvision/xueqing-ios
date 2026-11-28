@@ -96,11 +96,8 @@ enum ReportGenerator {
             lines.append(line)
         }
 
-        let client = try ClaudeClient.fromSettings()
-        let content = try await client.complete(
-            system: system,
-            content: [ClaudeClient.textBlock(lines.joined(separator: "\n"))]
-        )
+        let client = try AIClient.make(for: .report)
+        let content = try await client.complete(system: system, text: lines.joined(separator: "\n"))
 
         // 同一周只保留一份
         for old in student.reports where Week.calendar.isDate(old.weekStart, inSameDayAs: weekStart) {

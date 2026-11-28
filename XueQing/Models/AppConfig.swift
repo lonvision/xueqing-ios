@@ -2,29 +2,22 @@ import Foundation
 
 /// 用户偏好设置（非敏感信息存 UserDefaults，API Key 存钥匙串）
 enum AppConfig {
-    enum Keys {
+    /// 旧版本的单一 AI 设置，只用于首次升级时迁移
+    enum LegacyKeys {
         static let model = "ai.model"
         static let baseURL = "ai.baseURL"
+    }
+
+    enum Keys {
         static let defaultSubject = "capture.defaultSubject"
         static let errorTypes = "analysis.errorTypes"
         static let grade = "teaching.grade"
         static let audience = "report.audience"
     }
 
-    static let defaultModel = "claude-opus-5-5"
-    static let defaultBaseURL = "https://api.anthropic.com"
     static let defaultErrorTypes = ["计算错误", "概念不清", "审题错误", "步骤缺失", "书写不规范", "未完成"]
 
     private static var defaults: UserDefaults { .standard }
-
-    static var model: String {
-        defaults.string(forKey: Keys.model).nonEmpty ?? defaultModel
-    }
-
-    static var baseURL: URL {
-        URL(string: defaults.string(forKey: Keys.baseURL).nonEmpty ?? defaultBaseURL)
-            ?? URL(string: defaultBaseURL)!
-    }
 
     static var grade: String {
         defaults.string(forKey: Keys.grade) ?? ""
