@@ -1,0 +1,93 @@
+# 学情助手（XueQing）
+
+每天拍学生作业，AI 自动批改并归类错误，每周一键生成学情报告。
+这是一个 iOS 17+ 的 SwiftUI App，**不需要 Mac**：用 GitHub Actions 编译，再自签安装到手机。
+
+## 功能（MVP）
+
+| 页面 | 功能 |
+|---|---|
+| 拍作业 | 选班级和科目，**按名单连拍**：拍完一位自动切到下一位；支持系统文档扫描（自动裁边、多页）和从相册导入 |
+| 学生 | 班级/学生管理，批量粘贴名单导入，拖动排序 |
+| 作业详情 | 查看照片，校对 AI 结果（题数、正确数、错题类型、知识点、评语），一键重新分析 |
+| 报告 | 按周切换；全班概况（平均正确率、高频错误、共性薄弱点）；单个或全班批量生成周报；导出 PDF 并分享 |
+| 设置 | API Key（存钥匙串）、模型、API 地址、年级、报告读者（家长/老师）、自定义错误类型 |
+
+## 目录结构
+
+```
+project.yml                  XcodeGen 工程描述（代替 .xcodeproj）
+.github/workflows/build.yml  云端编译出未签名 IPA
+XueQing/
+  App/        入口、Tab 结构
+  Models/     SwiftData 数据模型、设置项、按周计算日期
+  Services/   Claude 接口、作业分析队列、周报生成与 PDF、照片存储、钥匙串
+  Views/      各页面
+```
+
+## 一、编译：GitHub Actions
+
+1. 在 GitHub 新建仓库，建议设为 **Public**（macOS 编译时长免费；私有仓库的免费额度大约只够编译 20–40 次/月）。
+2. 把本目录推送上去：
+   ```bash
+   cd xueqing-ios
+   git init && git add . && git commit -m "init"
+   git branch -M main
+   git remote add origin https://github.com/<你的用户名>/xueqing-ios.git
+   git push -u origin main
+   ```
+3. 打开仓库的 **Actions** 页，等待 `Build unsigned IPA` 运行完成（约 5–10 分钟）。
+4. 在运行详情页底部的 **Artifacts** 下载 `XueQing-ipa`，解压得到 `XueQing.ipa`。
+
+编译失败时，在同一页面下载 `build-log` 查看报错。
+
+## 二、安装：自签
+
+任选一种：
+
+- **Sideloadly**（Windows / Mac 电脑）：手机连电脑，拖入 IPA，登录 Apple ID，点 Start。
+- **SideStore**（之后可在手机上自己续签，推荐）：按官网教程装好后，在 SideStore 里导入 IPA。
+- **AltStore**：电脑运行 AltServer，手机和电脑在同一 Wi-Fi 时自动续签。
+
+首次打开前：在 **设置 → 通用 → VPN 与设备管理** 里信任你的开发者证书；iOS 16 起还要打开 **设置 → 隐私与安全性 → 开发者模式**。
+
+### 免费 Apple ID 的限制
+- **每 7 天要重签一次**，否则 App 打不开（数据不会丢）。
+- 一个 Apple ID 最多同时装 3 个自签 App。
+- 不能用 iCloud 同步、远程推送。本项目没有用到这些功能。
+- **删除 App 会清空所有数据**。重签、覆盖安装时 Bundle ID 保持不变，数据就会保留。
+
+## 三、首次使用
+
+1. **设置**：填入 API Key，点「测试连接」；填年级、选报告读者；按你的学科调整错误类型。
+2. **学生**：新建班级 → 右上角 + → 批量导入名单（直接粘贴）。
+3. **拍作业**：选班级 → 按名单连拍。照片会在后台排队分析（同时最多 2 份）。
+4. 到作业详情快速核对，勾选「已人工确认」。
+5. **报告**：选周 → 为全班生成报告 → 点进某个学生 → 右上角分享 PDF。
+
+## 关于 AI 调用
+
+- 直接调用 Claude Messages API（`Services/ClaudeClient.swift`），使用**结构化输出**，保证返回固定的 JSON。错误类型限定为你在设置里给出的选项。
+- **不会把学生姓名发给 AI**，报告里的称呼是「孩子」或「该生」，姓名只在本机拼接。
+- 照片长边压缩到 1600px 再上传，以控制费用。
+- 默认模型是 `claude-opus-5-5`。想省钱可以在设置里改成 `claude-haiku-5-5`，建议先用同一批作业对比两者的准确率。
+- 网络不方便直连时，可以把「API 地址」换成你自己的中转服务地址（需兼容 `/v1/messages` 接口）。
+- 只自己用时，Key 放在本机钥匙串里即可；**要给别人用，必须改成走自建后端**，不要把 Key 分发出去。
+
+## 下一步（路线图）
+
+- [ ] 数据备份/导出（打包成 zip 存到「文件」App）：**自签环境下优先做**
+- [ ] 删除学生时同步清理照片文件
+- [ ] 周报 PDF 自动分页（目前是单页长图）
+- [ ] 全班 AI 讲评报告（共性错题）
+- [ ] 正确率趋势图（Swift Charts）
+- [ ] 错题本导出打印
+- [ ] 付费开发者账号 → iCloud 同步、TestFlight 分发
+
+## 本地开发（可选，有 Mac 时）
+
+```bash
+brew install xcodegen
+xcodegen generate
+open XueQing.xcodeproj
+```

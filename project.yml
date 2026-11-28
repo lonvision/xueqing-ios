@@ -1,0 +1,44 @@
+name: XueQing
+options:
+  bundleIdPrefix: com.example
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+
+targets:
+  XueQing:
+    type: application
+    platform: iOS
+    sources:
+      - path: XueQing
+    info:
+      path: XueQing/Info.plist
+      properties:
+        CFBundleDisplayName: 学情助手
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDevelopmentRegion: zh-Hans
+        UILaunchScreen: {}
+        NSCameraUsageDescription: 用于扫描拍摄学生作业
+        NSPhotoLibraryUsageDescription: 用于从相册导入作业照片
+        ITSAppUsesNonExemptEncryption: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+    settings:
+      base:
+        # 自签安装时 Sideloadly / SideStore 会按你的 Apple ID 自动改写，这里可以随意
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.xueqing
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: NO
+    scheme: {}
