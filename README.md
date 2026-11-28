@@ -36,7 +36,7 @@ XueQing/
    git remote add origin https://github.com/<你的用户名>/xueqing-ios.git
    git push -u origin main
    ```
-3. 打开仓库的 **Actions** 页，等待 `Build unsigned IPA` 运行完成（约 5–10 分钟）。
+3. 推送代码**不会**自动编译。需要安装包时，打开仓库的 **Actions → Build unsigned IPA → Run workflow** 手动运行，或推送 `v` 开头的标签（如 `git tag v0.2.0 && git push origin v0.2.0`），等待编译完成（约 5–10 分钟）。
 4. 在运行详情页底部的 **Artifacts** 下载 `XueQing-ipa`，解压得到 `XueQing.ipa`。
 
 编译失败时，在同一页面下载 `build-log` 查看报错。

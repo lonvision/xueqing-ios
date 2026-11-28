@@ -1,10 +1,12 @@
 name: Build unsigned IPA
 
+# 不再每次推送都编译。需要安装包时：
+# 1) 在 GitHub 仓库 Actions → Build unsigned IPA → Run workflow 手动运行；或
+# 2) 推送一个 v 开头的标签，例如 git tag v0.2.0 && git push origin v0.2.0
 on:
-  push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
+  push:
+    tags: ["v*"]
 
 jobs:
   build:
