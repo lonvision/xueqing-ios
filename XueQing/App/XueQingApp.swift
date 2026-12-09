@@ -18,18 +18,37 @@ struct XueQingApp: App {
 
 struct RootView: View {
     @Environment(\.modelContext) private var context
+    @AppStorage(AppConfig.Keys.themeMode) private var themeModeRaw = AppThemeMode.system.rawValue
+
+    private var themeMode: AppThemeMode {
+        AppThemeMode(rawValue: themeModeRaw) ?? .system
+    }
 
     var body: some View {
         TabView {
             CaptureHomeView()
-                .tabItem { Label("拍作业", systemImage: "camera.viewfinder") }
+                .tabItem {
+                    Label("拍作业", systemImage: "camera")
+                        .environment(\.symbolVariants, .none)
+                }
             ClassListView()
-                .tabItem { Label("学生", systemImage: "person.3") }
+                .tabItem {
+                    Label("学生", systemImage: "person.2")
+                        .environment(\.symbolVariants, .none)
+                }
             ReportsHomeView()
-                .tabItem { Label("报告", systemImage: "doc.text.magnifyingglass") }
+                .tabItem {
+                    Label("报告", systemImage: "chart.bar")
+                        .environment(\.symbolVariants, .none)
+                }
             SettingsView()
-                .tabItem { Label("设置", systemImage: "gearshape") }
+                .tabItem {
+                    Label("设置", systemImage: "slider.horizontal.3")
+                        .environment(\.symbolVariants, .none)
+                }
         }
+        .tint(XueQingTheme.chipForeground)
+        .preferredColorScheme(themeMode.colorScheme)
         .task {
             AnalysisCoordinator.shared.resetInterrupted(in: context)
         }

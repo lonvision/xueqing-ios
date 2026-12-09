@@ -14,9 +14,11 @@ enum AppConfig {
         static let grade = "teaching.grade"
         static let audience = "report.audience"
         static let autoAnalyze = "capture.autoAnalyze"
+        static let themeMode = "ui.themeMode"
     }
 
     static let defaultErrorTypes = ["计算错误", "概念不清", "审题错误", "步骤缺失", "书写不规范", "未完成"]
+    static let quickSubjects = ["数学", "语文", "英语"]
 
     private static var defaults: UserDefaults { .standard }
 

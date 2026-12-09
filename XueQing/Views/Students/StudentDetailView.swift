@@ -1,6 +1,7 @@
 import SwiftUI
 import SwiftData
 
+/// 学生详情页（暗夜星卷视觉版）：暗夜星卷本周学情卡、AI 一键生成周报、历史报告与作业记录。
 struct StudentDetailView: View {
     @Environment(\.modelContext) private var context
     @Bindable var student: Student
@@ -22,23 +23,52 @@ struct StudentDetailView: View {
 
     var body: some View {
         List {
-            Section("本周") {
-                HStack(spacing: 12) {
-                    StatTile(title: "已批改作业", value: "\(thisWeekStats.submissionCount)")
-                    StatTile(title: "正确率", value: thisWeekStats.accuracyText)
-                }
-                .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
-
-                Button {
-                    Task { await generate() }
-                } label: {
-                    if generating {
-                        HStack { ProgressView(); Text("正在生成…") }
-                    } else {
-                        Label("生成本周报告", systemImage: "sparkles")
+            Section {
+                StarryHeroCard {
+                    HStack {
+                        Text("本周学情")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Color(hex: 0xC7D2FE))
+                        Spacer()
+                        SpectrumMiniBars()
                     }
+                    .padding(.bottom, 12)
+
+                    HStack(spacing: 10) {
+                        StatTile(title: "已批改作业", value: "\(thisWeekStats.submissionCount) 份", darkTranslucent: true)
+                        StatTile(
+                            title: "本周正确率",
+                            value: thisWeekStats.accuracyText,
+                            darkTranslucent: true,
+                            highlightColor: XueQingTheme.starlightGold
+                        )
+                    }
+                    .padding(.bottom, 14)
+
+                    Button {
+                        Task { await generate() }
+                    } label: {
+                        HStack(spacing: 8) {
+                            if generating {
+                                ProgressView().tint(.white).controlSize(.small)
+                                Text("正在生成…")
+                            } else {
+                                Image(systemName: "sparkles")
+                                    .foregroundStyle(XueQingTheme.starlightGold)
+                                Text("生成本周学情报告")
+                            }
+                        }
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .background(XueQingTheme.aiMagicGradient, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(generating)
                 }
-                .disabled(generating)
+                .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0))
+                .listRowBackground(Color.clear)
             }
 
             if !reports.isEmpty {
@@ -47,11 +77,14 @@ struct StudentDetailView: View {
                         NavigationLink(value: report) {
                             HStack {
                                 Text(Week.label(report.weekStart))
+                                    .foregroundStyle(XueQingTheme.textPrimary)
                                 Spacer()
                                 Text(String(format: "%.0f%%", report.accuracy * 100))
-                                    .foregroundStyle(.secondary)
+                                    .font(.subheadline.monospacedDigit().weight(.bold))
+                                    .foregroundStyle(XueQingTheme.emeraldGreen)
                             }
                         }
+                        .listRowBackground(XueQingTheme.cardBackground)
                     }
                 }
             }
@@ -59,12 +92,28 @@ struct StudentDetailView: View {
             Section("作业记录") {
                 let ungraded = submissions.filter(\.needsGrading)
                 if !ungraded.isEmpty {
-                    Button("AI 批改未批改的（\(ungraded.count) 份）", systemImage: "sparkles") {
+                    Button {
                         AnalysisCoordinator.shared.enqueueAll(ungraded)
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "sparkles")
+                                .foregroundStyle(XueQingTheme.starlightGold)
+                            Text("AI 批改未批改的（\(ungraded.count) 份）")
+                                .font(.subheadline.weight(.bold))
+                        }
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(XueQingTheme.aiMagicGradient, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
+                    .buttonStyle(.plain)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                 }
+
                 ForEach(submissions) { sub in
                     NavigationLink(value: sub) { SubmissionRow(submission: sub) }
+                        .listRowBackground(XueQingTheme.cardBackground)
                 }
                 .onDelete { offsets in
                     let list = submissions
@@ -75,6 +124,8 @@ struct StudentDetailView: View {
                 }
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(XueQingTheme.pageBackground.ignoresSafeArea())
         .navigationTitle(student.name)
         .navigationDestination(for: Submission.self) { SubmissionDetailView(submission: $0) }
         .navigationDestination(for: WeeklyReport.self) { ReportDetailView(report: $0) }
