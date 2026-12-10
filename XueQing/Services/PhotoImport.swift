@@ -18,6 +18,12 @@ struct ImportGroup: Identifiable {
     /// 日期是从照片里识别出来的（否则是默认的今天）
     var recognized: Bool
     var title: String
+    /// 科目；自动识别失败时用默认科目
+    var subject: String = ""
+    /// 科目是自动识别出来的
+    var subjectDetected = false
+    /// 刚识别完时的科目（用来判断老师有没有改过）
+    var initialSubject = ""
 }
 
 /// 相册导入：读取照片并识别拍摄日期
