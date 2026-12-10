@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import PhotosUI
 
 /// 学生详情页：所选时间段的学情卡、AI 一键生成学情总结、历史总结与作业记录。
 struct StudentDetailView: View {
@@ -10,6 +11,8 @@ struct StudentDetailView: View {
     @AppStorage(PeriodStore.customStartKey) private var customStart = PeriodStore.defaultCustomStart
     @AppStorage(PeriodStore.customEndKey) private var customEnd = PeriodStore.defaultCustomEnd
     @State private var generating = false
+    @State private var importItems: [PhotosPickerItem] = []
+    @State private var importing = false
     @State private var errorText: String?
 
     private var submissions: [Submission] {
@@ -107,6 +110,24 @@ struct StudentDetailView: View {
                 }
             }
 
+            Section {
+                PhotosPicker(selection: $importItems, maxSelectionCount: 30, matching: .images, photoLibrary: .shared()) {
+                    HStack(spacing: 10) {
+                        Image(systemName: "photo.on.rectangle.angled")
+                            .foregroundStyle(Theme.sky)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("从相册导入作业")
+                                .font(.subheadline.weight(.bold))
+                                .foregroundStyle(XueQingTheme.textPrimary)
+                            Text("自动识别拍摄日期，同一天的照片合成一份")
+                                .font(.caption)
+                                .foregroundStyle(XueQingTheme.textSecondary)
+                        }
+                    }
+                }
+                .listRowBackground(XueQingTheme.cardBackground)
+            }
+
             Section("作业记录") {
                 let ungraded = submissions.filter(\.needsGrading)
                 if !ungraded.isEmpty {
@@ -148,6 +169,12 @@ struct StudentDetailView: View {
         .navigationDestination(for: Submission.self) { SubmissionDetailView(submission: $0) }
         .navigationDestination(for: WeeklyReport.self) { ReportDetailView(report: $0) }
         .errorAlert($errorText)
+        .onChange(of: importItems) { _, items in
+            if !items.isEmpty { importing = true }
+        }
+        .sheet(isPresented: $importing, onDismiss: { importItems = [] }) {
+            PhotoImportSheet(student: student, items: importItems)
+        }
     }
 
     private func generate() async {

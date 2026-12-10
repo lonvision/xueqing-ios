@@ -26,7 +26,7 @@ targets:
         CFBundleDevelopmentRegion: zh-Hans
         UILaunchScreen: {}
         NSCameraUsageDescription: 用于扫描拍摄学生作业
-        NSPhotoLibraryUsageDescription: 用于从相册导入作业照片
+        NSPhotoLibraryUsageDescription: 用于从相册导入作业照片，并读取照片的拍摄日期作为作业日期
         NSPhotoLibraryAddUsageDescription: 用于把圈出错题的作业图片保存到相册
         ITSAppUsesNonExemptEncryption: false
         # 允许连接 http 地址（如局域网内自建的 AI 中转 / 本地模型）

@@ -21,6 +21,8 @@ struct BatchCaptureView: View {
     @State private var skippedIDs: Set<PersistentIdentifier> = []
     @State private var savedCount = 0
     @State private var errorText: String?
+    /// 顶部的短暂提示（例如按照片日期保存）
+    @State private var notice: String?
 
     // 连拍固定用「暗夜星卷」深色
     private let bg = XueQingTheme.starryDeep
@@ -70,18 +72,26 @@ struct BatchCaptureView: View {
         .onChange(of: photoItems) { _, items in
             guard !items.isEmpty else { return }
             Task {
-                var images: [UIImage] = []
-                for item in items {
-                    if let data = try? await item.loadTransferable(type: Data.self),
-                       let image = UIImage(data: data) {
-                        images.append(image)
-                    }
-                }
+                let photos = await PhotoImport.load(items)
                 photoItems = []
-                save(images)
+                saveImported(photos)
             }
         }
         .errorAlert($errorText)
+        .overlay(alignment: .top) {
+            if let notice {
+                Label(notice, systemImage: "calendar.badge.checkmark")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 9)
+                    .background(XueQingTheme.starryNavy, in: Capsule())
+                    .overlay(Capsule().stroke(Color(hex: 0x7DD3FC, alpha: 0.5), lineWidth: 1))
+                    .padding(.top, 60)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .animation(.easeInOut, value: notice)
     }
 
     // MARK: - 顶部
@@ -250,7 +260,7 @@ struct BatchCaptureView: View {
 
     private var controls: some View {
         HStack(alignment: .top) {
-            PhotosPicker(selection: $photoItems, maxSelectionCount: 10, matching: .images) {
+            PhotosPicker(selection: $photoItems, maxSelectionCount: 10, matching: .images, photoLibrary: .shared()) {
                 sideButton("相册", systemImage: "photo")
             }
             .buttonStyle(.plain)
@@ -356,24 +366,63 @@ struct BatchCaptureView: View {
         index += 1
     }
 
+    /// 扫描的照片：日期就是现在
     private func save(_ images: [UIImage]) {
-        guard let student = current, !images.isEmpty else { return }
+        guard !images.isEmpty else { return }
+        saveGroups([ImportGroup(date: .now, images: images, recognized: true, title: title)])
+    }
+
+    /// 相册导入：按拍摄日期分组，每天存成一份作业
+    private func saveImported(_ photos: [ImportedPhoto]) {
+        guard !photos.isEmpty else { return }
+        let groups = PhotoImport.groupByDay(photos) { date in
+            Calendar.current.isDateInToday(date) ? title : "\(date.dayLabel)作业"
+        }
+        let pastDays = groups.filter { $0.recognized && !Calendar.current.isDateInToday($0.date) }
+        let name = current?.name ?? ""
+        guard saveGroups(groups) else { return }
+        if !pastDays.isEmpty {
+            showNotice("\(name)：按拍摄日期存为 " + pastDays.map { $0.date.dayLabel }.joined(separator: "、") + " 的作业")
+        }
+    }
+
+    @discardableResult
+    private func saveGroups(_ groups: [ImportGroup]) -> Bool {
+        guard let student = current, !groups.isEmpty else { return false }
         do {
-            let names = try images.map { try ImageStore.save($0) }
-            let submission = Submission(subject: subject, title: title)
-            context.insert(submission)
-            submission.student = student
-            submission.imageFileNames = names
+            var created: [Submission] = []
+            for group in groups {
+                let names = try group.images.map { try ImageStore.save($0) }
+                let submission = Submission(subject: subject, title: group.title)
+                context.insert(submission)
+                submission.date = group.date
+                submission.student = student
+                submission.imageFileNames = names
+                created.append(submission)
+            }
             try context.save()
-            capturedIDs.insert(student.persistentModelID)
+            // 只有今天的作业才算「今天已拍」
+            if created.contains(where: { Calendar.current.isDateInToday($0.date) }) {
+                capturedIDs.insert(student.persistentModelID)
+            }
             skippedIDs.remove(student.persistentModelID)
-            savedCount += 1
+            savedCount += created.count
             if AppConfig.autoAnalyze {
-                AnalysisCoordinator.shared.enqueue(submission)
+                AnalysisCoordinator.shared.enqueueAll(created)
             }
             advance()
+            return true
         } catch {
             errorText = error.localizedDescription
+            return false
+        }
+    }
+
+    private func showNotice(_ text: String) {
+        notice = text
+        Task {
+            try? await Task.sleep(for: .seconds(3))
+            if notice == text { notice = nil }
         }
     }
 }
