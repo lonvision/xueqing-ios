@@ -113,11 +113,11 @@ struct StatusBadge: View {
 
     private var color: Color {
         switch status {
-        case .unanalyzed: XueQingTheme.starlightAmber
-        case .pending: Color(hex: 0x94A3B8)
-        case .analyzing: Color(hex: 0x3B82F6)
-        case .done: XueQingTheme.emeraldGreen
-        case .failed: XueQingTheme.barCoralEnd
+        case .unanalyzed: Theme.gold
+        case .pending: Theme.neutral
+        case .analyzing: Theme.indigo
+        case .done: Theme.sky
+        case .failed: Theme.coral
         }
     }
 }
@@ -156,7 +156,7 @@ struct SubmissionRow: View {
                     if submission.reviewed {
                         Text("✓ 已核对")
                             .font(.caption2.weight(.bold))
-                            .foregroundStyle(XueQingTheme.emeraldGreen)
+                            .foregroundStyle(Theme.sky)
                     }
                 }
             } else {

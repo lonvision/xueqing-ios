@@ -52,14 +52,17 @@ struct CaptureHomeView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text(Date.now.dayWithWeekday)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .padding(.top, -8)
+                    HStack(spacing: 8) {
+                        Text(Date.now.dayWithWeekday)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                        SpectrumMiniBars()
+                            .scaleEffect(0.8, anchor: .leading)
+                    }
+                    .padding(.top, -8)
 
                     if selectedClass != nil {
                         heroCard
-                        metrics
                         ungradedBanner
                         todayList
                     }
@@ -68,7 +71,7 @@ struct CaptureHomeView: View {
                 .padding(.bottom, 24)
             }
             .background(Theme.background)
-            .navigationTitle("今日作业")
+            .navigationTitle("今日")
             .navigationDestination(for: Submission.self) { SubmissionDetailView(submission: $0) }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -104,8 +107,12 @@ struct CaptureHomeView: View {
     private var heroCard: some View {
         let total = students.count
         let done = capturedIDs.count
+        let subs = todaySubmissions
+        let graded = subs.filter { $0.status == .done }
+        let wrong = graded.reduce(0) { $0 + max($1.totalCount - $1.correctCount, 0) }
+        let peak = Double(max(subs.count, graded.count, wrong, 1))
         return StarryHeroCard {
-          VStack(alignment: .leading, spacing: 12) {
+          VStack(alignment: .leading, spacing: 14) {
             Button {
                 showingSettings = true
             } label: {
@@ -114,45 +121,46 @@ struct CaptureHomeView: View {
                     heroChip(effectiveTitle)
                     Image(systemName: "pencil")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.white.opacity(0.85))
+                        .foregroundStyle(Color(hex: 0xC7D2FE))
                 }
             }
             .buttonStyle(.plain)
             .accessibilityLabel("修改科目和作业名")
 
-            HStack(alignment: .firstTextBaseline) {
-                Text("按名单连拍")
-                    .font(.title2.bold())
-                Spacer()
-                Text("已拍 \(done) / \(total) 人")
-                    .font(.subheadline)
-                    .opacity(0.9)
-            }
-
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(.white.opacity(0.18))
-                    Capsule().fill(XueQingTheme.progressSpectrumGradient)
-                        .frame(width: geo.size.width * CGFloat(done) / CGFloat(max(total, 1)))
+            HStack(alignment: .bottom) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("按名单连拍")
+                        .font(.subheadline)
+                        .foregroundStyle(Color(hex: 0xCBD5E1))
+                    HStack(alignment: .firstTextBaseline, spacing: 2) {
+                        Text("\(done)")
+                            .font(.system(size: 40, weight: .black).monospacedDigit())
+                        Text("/ \(total) 人")
+                            .font(.title3.weight(.semibold))
+                            .foregroundStyle(Color(hex: 0x94A3B8))
+                    }
+                }
+                Spacer(minLength: 8)
+                HStack(alignment: .bottom, spacing: 2) {
+                    TrioBar(value: subs.count, label: "已拍", gradient: Theme.skyGradient, ratio: Double(subs.count) / peak)
+                    TrioBar(value: graded.count, label: "已批改", gradient: Theme.indigoGradient, ratio: Double(graded.count) / peak)
+                    TrioBar(value: wrong, label: "错题", gradient: Theme.coralGradient, ratio: Double(wrong) / peak)
                 }
             }
-            .frame(height: 8)
-            .accessibilityHidden(true)
 
             Button {
                 batchStart = nextIndex ?? 0
                 showingBatch = true
             } label: {
-                Label(heroButtonTitle, systemImage: "camera")
-                    .font(.headline)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                    .frame(maxWidth: .infinity, minHeight: 48)
-                    .foregroundStyle(Theme.accent)
-                    .background(.white, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                GradientButtonLabel {
+                    Label(heroButtonTitle, systemImage: "camera")
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
             }
             .buttonStyle(.plain)
             .disabled(students.isEmpty)
+            .opacity(students.isEmpty ? 0.5 : 1)
 
             Text(autoAnalyze ? "拍完一位自动切到下一位，并在后台 AI 批改。" : "拍完一位自动切到下一位，照片先保存，需要时再 AI 批改。")
                 .font(.caption)
@@ -175,18 +183,8 @@ struct CaptureHomeView: View {
             .lineLimit(1)
             .padding(.horizontal, 9)
             .padding(.vertical, 3)
-            .background(.white.opacity(0.18), in: Capsule())
-    }
-
-    // MARK: - 数字
-
-    private var metrics: some View {
-        let subs = todaySubmissions
-        return HStack(spacing: 10) {
-            MetricTile(title: "已拍", value: "\(subs.count)")
-            MetricTile(title: "未批改", value: "\(subs.filter(\.needsGrading).count)", tint: Theme.warning)
-            MetricTile(title: "已批改", value: "\(subs.filter { $0.status == .done }.count)", tint: Theme.success)
-        }
+            .foregroundStyle(Color(hex: 0xE0E7FF))
+            .background(Color(hex: 0x818CF8, alpha: 0.22), in: Capsule())
     }
 
     @ViewBuilder
@@ -195,21 +193,32 @@ struct CaptureHomeView: View {
         let grading = todaySubmissions.filter(\.isGrading).count
         if !ungraded.isEmpty {
             HStack(spacing: 10) {
-                Image(systemName: "sparkles")
-                    .foregroundStyle(Theme.warning)
-                Text("还有 \(ungraded.count) 份作业未批改")
-                    .font(.subheadline)
-                Spacer()
-                Button("AI 批改") {
-                    AnalysisCoordinator.shared.enqueueAll(ungraded)
+                AIStar(size: 20)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(ungraded.count) 份作业等待批改")
+                        .font(.subheadline.weight(.bold))
+                    Text("AI 会在照片上圈出错题")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
-                .font(.subheadline.bold())
-                .buttonStyle(.borderedProminent)
-                .tint(Theme.warning)
+                Spacer()
+                Button {
+                    AnalysisCoordinator.shared.enqueueAll(ungraded)
+                } label: {
+                    Text("AI 批改")
+                        .font(.subheadline.weight(.heavy))
+                        .foregroundStyle(Color(hex: 0x1C1917))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+                        .background(XueQingTheme.starlightGold, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                .buttonStyle(.plain)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(Theme.warning.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .card(padding: 12)
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(XueQingTheme.starlightGold.opacity(0.45), lineWidth: 1)
+            )
         } else if grading > 0 {
             HStack(spacing: 10) {
                 ProgressView()
@@ -218,7 +227,7 @@ struct CaptureHomeView: View {
                 Spacer()
             }
             .padding(12)
-            .background(Theme.info.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(Theme.indigo.opacity(0.14), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
     }
 
@@ -297,13 +306,25 @@ struct CaptureHomeView: View {
 private struct TodayRow: View {
     let submission: Submission
 
+    private var wrongCount: Int {
+        submission.status == .done ? max(submission.totalCount - submission.correctCount, 0) : 0
+    }
+
     var body: some View {
         HStack(spacing: 12) {
             SubmissionThumbnail(fileName: submission.imageFileNames.first)
+                .overlay(alignment: .bottom) {
+                    if wrongCount > 0 {
+                        Ellipse()
+                            .stroke(XueQingTheme.crimsonRed, lineWidth: 2)
+                            .frame(width: 28, height: 11)
+                            .padding(.bottom, 9)
+                    }
+                }
             VStack(alignment: .leading, spacing: 3) {
                 Text(submission.student?.name ?? "未知学生")
                     .font(.body.weight(.medium))
-                Text("\(submission.subject) · \(submission.imageFileNames.count) 页 · \(submission.date.timeLabel)")
+                Text("\(submission.imageFileNames.count) 页 · \(submission.date.timeLabel)" + (wrongCount > 0 ? " · 错 \(wrongCount) 题" : ""))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -311,7 +332,7 @@ private struct TodayRow: View {
             VStack(alignment: .trailing, spacing: 4) {
                 if submission.status == .done, submission.totalCount > 0 {
                     Text("\(submission.correctCount)/\(submission.totalCount)")
-                        .font(.headline.monospacedDigit())
+                        .font(.headline.weight(.black).monospacedDigit())
                 }
                 StatusBadge(status: submission.status)
             }

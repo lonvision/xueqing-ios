@@ -25,7 +25,6 @@ struct BatchCaptureView: View {
     // 连拍固定用「暗夜星卷」深色
     private let bg = XueQingTheme.starryDeep
     private let panel = XueQingTheme.starryNavy
-    private let blue = Color(hex: 0x6366F1)
     private let dim = Color(hex: 0xA5B4CB)
 
     private var current: Student? {
@@ -34,7 +33,9 @@ struct BatchCaptureView: View {
 
     var body: some View {
         ZStack {
-            bg.ignoresSafeArea()
+            RadialGradient(colors: [Color(hex: 0x1C2550), bg, Color(hex: 0x070B16)],
+                           center: UnitPoint(x: 0.5, y: 0.4), startRadius: 10, endRadius: 520)
+                .ignoresSafeArea()
             VStack(spacing: 18) {
                 topBar
                 if let student = current {
@@ -115,7 +116,7 @@ struct BatchCaptureView: View {
     private var progress: some View {
         VStack(spacing: 8) {
             HStack {
-                Text("进度 \(index + 1) / \(students.count)")
+                Text("第 \(index + 1) / \(students.count) 位")
                 Spacer()
                 Text("已拍 \(capturedIDs.count) · 跳过 \(skippedIDs.count)")
             }
@@ -161,40 +162,57 @@ struct BatchCaptureView: View {
         let id = student.persistentModelID
         let captured = capturedIDs.contains(id)
         let skipped = skippedIDs.contains(id)
-        return VStack(spacing: 4) {
+        return VStack(spacing: 5) {
             ZStack {
-                Circle().fill(isCurrent ? blue : captured ? Color.green.opacity(0.22) : skipped ? Color.orange.opacity(0.22) : panel)
+                if isCurrent {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.indigoGradient)
+                } else if captured {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.skyGradient)
+                } else if skipped {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous).fill(XueQingTheme.starlightGold.opacity(0.2))
+                } else {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous).fill(panel)
+                }
                 if captured && !isCurrent {
                     Image(systemName: "checkmark")
                         .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(Color(red: 0.43, green: 0.91, blue: 0.63))
+                        .foregroundStyle(.white)
                 } else if skipped && !isCurrent {
-                    Text("跳").font(.system(size: 14, weight: .bold)).foregroundStyle(.orange)
+                    Text("跳").font(.system(size: 14, weight: .bold)).foregroundStyle(Color(hex: 0xFCD34D))
                 } else {
                     Text(String(student.name.prefix(1)))
-                        .font(.system(size: 15, weight: .bold))
+                        .font(.system(size: 15, weight: .heavy))
                         .foregroundStyle(isCurrent ? .white : dim)
                 }
             }
             .frame(width: 40, height: 40)
-            .overlay(Circle().stroke(.white, lineWidth: isCurrent ? 2 : 0))
+            .overlay(
+                RoundedRectangle(cornerRadius: 15, style: .continuous)
+                    .stroke(Color(hex: 0xA5B4FC), lineWidth: isCurrent ? 2 : 0)
+                    .padding(-3)
+            )
             Text(student.name)
                 .font(.caption2.weight(isCurrent ? .bold : .regular))
                 .foregroundStyle(isCurrent ? .white : dim)
                 .lineLimit(1)
         }
         .frame(width: 48)
+        .padding(.vertical, 3)
     }
 
     // MARK: - 当前学生
 
     private func nameCard(_ student: Student) -> some View {
-        VStack(spacing: 10) {
+        let paper = UnevenRoundedRectangle(
+            topLeadingRadius: 12, bottomLeadingRadius: 12,
+            bottomTrailingRadius: 12, topTrailingRadius: 44, style: .continuous
+        )
+        return VStack(spacing: 10) {
             Text("现在拍")
                 .font(.subheadline)
                 .foregroundStyle(dim)
             Text(student.name)
-                .font(.system(size: 60, weight: .bold))
+                .font(.system(size: 56, weight: .black))
                 .tracking(4)
                 .lineLimit(1)
                 .minimumScaleFactor(0.4)
@@ -204,27 +222,28 @@ struct BatchCaptureView: View {
             if capturedIDs.contains(student.persistentModelID) {
                 Label("今天已拍过，再拍会新增一份", systemImage: "checkmark.circle.fill")
                     .font(.footnote)
-                    .foregroundStyle(.green)
+                    .foregroundStyle(Color(hex: 0x7DD3FC))
             } else {
-                Text("支持一次扫描多页，自动裁边去阴影")
+                Text("把作业放进框里 · 可连续扫多页")
                     .font(.footnote)
-                    .foregroundStyle(dim)
+                    .foregroundStyle(Color(hex: 0xCBD5E1))
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
-                    .background(panel, in: Capsule())
-                    .padding(.top, 8)
+                    .background(Color.white.opacity(0.08), in: Capsule())
+                    .padding(.top, 6)
             }
         }
         .padding(24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: 280, maxHeight: 360)
         .background(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .fill(Color.white.opacity(0.04))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 24, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.18), style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
-                )
+            paper.fill(LinearGradient(colors: [.white.opacity(0.10), .white.opacity(0.03)],
+                                      startPoint: .topLeading, endPoint: .bottomTrailing))
         )
+        .overlay(paper.stroke(Color(hex: 0xCBD5E1, alpha: 0.45), style: StrokeStyle(lineWidth: 1.5, dash: [6, 4])))
+        .overlay(alignment: .topTrailing) {
+            AIStar(size: 28).offset(x: 10, y: -18)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     // MARK: - 底部按钮
@@ -243,12 +262,16 @@ struct BatchCaptureView: View {
             } label: {
                 VStack(spacing: 6) {
                     ZStack {
-                        Circle().strokeBorder(.white, lineWidth: 4)
-                        Circle().fill(blue).padding(9)
+                        Circle().fill(AngularGradient(
+                            colors: [XueQingTheme.barSkyStart, XueQingTheme.barIndigoStart, XueQingTheme.barCoralStart, XueQingTheme.barSkyStart],
+                            center: .center))
+                        Circle().fill(bg).padding(6)
+                        Circle().fill(Color(hex: 0xF8FAFC)).padding(12)
                         Image(systemName: "doc.viewfinder")
-                            .font(.system(size: 28, weight: .semibold))
+                            .font(.system(size: 26, weight: .semibold))
+                            .foregroundStyle(XueQingTheme.starrySlate)
                     }
-                    .frame(width: 84, height: 84)
+                    .frame(width: 86, height: 86)
                     Text("扫描").font(.footnote)
                 }
             }
@@ -286,9 +309,9 @@ struct BatchCaptureView: View {
     private var finished: some View {
         VStack(spacing: 16) {
             Spacer()
-            Image(systemName: "checkmark.seal.fill")
-                .font(.system(size: 64))
-                .foregroundStyle(.green)
+            SpectrumMiniBars()
+                .scaleEffect(2.6)
+                .frame(height: 64)
             Text("名单拍完了")
                 .font(.title.bold())
             Text(AppConfig.autoAnalyze
@@ -303,7 +326,7 @@ struct BatchCaptureView: View {
                         index = i
                     }
                 }
-                .foregroundStyle(blue)
+                .foregroundStyle(Color(hex: 0xA5B4FC))
             }
             Spacer()
             Button {
@@ -312,7 +335,7 @@ struct BatchCaptureView: View {
                 Text("完成")
                     .font(.headline)
                     .frame(maxWidth: .infinity, minHeight: 50)
-                    .background(blue, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .background(Theme.actionGradient, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
             .buttonStyle(.plain)
         }

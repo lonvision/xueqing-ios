@@ -1,12 +1,16 @@
 import SwiftUI
 import SwiftData
 
-// MARK: - 语义色（取自「暗夜星卷」色板，见 Theme.swift 的 XueQingTheme）
+// MARK: - 图标色（方案 B：深空底色 + 白纸作业 + 红圈错题 + 三色上升柱 + 金色星光）
 
-/// 页面布局用的语义色：底色、卡片、主色和状态色（未批改琥珀、已批改翠绿、错题珊瑚红）。
-/// 每种颜色都有浅色（星云浅境）和深色（暗夜星卷）版本，文字对比度足够。
+/// 页面用的语义色，全部取自应用图标：
+/// - 天蓝（第一根柱）：已拍 / 已批改 / 成绩好
+/// - 靛紫（第二根柱）：主操作、AI 批改中、成绩中等
+/// - 珊瑚红（第三根柱）：错题、需关注、成绩差
+/// - 金色星光：AI 相关（待批改、AI 批改、生成报告）
+/// 每种颜色有浅色和深色两个版本，保证文字对比度。
 enum Theme {
-    /// 主色：按钮填充（配白字）、进度条
+    /// 主色：按钮填充（配白字）
     static let accent = Color.adaptive(light: 0x4F46E5, dark: 0x6366F1)
     /// 主色文字：链接、浅底上的强调字
     static let accentText = XueQingTheme.chipForeground
@@ -14,20 +18,117 @@ enum Theme {
     static let card = XueQingTheme.cardBackground
     static let border = XueQingTheme.subtleBorder
 
-    static let success = Color.adaptive(light: 0x047857, dark: 0x34D399)
-    static let warning = Color.adaptive(light: 0xB45309, dark: 0xFBBF24)
-    static let danger = Color.adaptive(light: 0xE11D48, dark: 0xFB7185)
-    static let info = Color.adaptive(light: 0x2563EB, dark: 0x93C5FD)
+    static let sky = Color.adaptive(light: 0x0369A1, dark: 0x7DD3FC)
+    static let indigo = Color.adaptive(light: 0x4F46E5, dark: 0xC7D2FE)
+    static let coral = Color.adaptive(light: 0xE11D48, dark: 0xFDA4AF)
+    static let gold = Color.adaptive(light: 0xB45309, dark: 0xFCD34D)
+
+    static let success = sky
+    static let info = indigo
+    static let warning = gold
+    static let danger = coral
     static let neutral = XueQingTheme.textSecondary
+
+    static let skyGradient = LinearGradient(colors: [XueQingTheme.barSkyStart, XueQingTheme.barSkyEnd], startPoint: .top, endPoint: .bottom)
+    static let indigoGradient = LinearGradient(colors: [XueQingTheme.barIndigoStart, XueQingTheme.barIndigoEnd], startPoint: .top, endPoint: .bottom)
+    static let coralGradient = LinearGradient(colors: [XueQingTheme.barCoralStart, XueQingTheme.barCoralEnd], startPoint: .top, endPoint: .bottom)
+    /// 横向的三色光谱（进度条）
+    static let spectrum = XueQingTheme.progressSpectrumGradient
+    /// 主按钮渐变
+    static let actionGradient = XueQingTheme.primaryActionGradient
+
+    /// 正确率对应的柱子颜色：≥85% 天蓝，65–85% 靛紫，<65% 珊瑚红
+    static func gradient(forAccuracy v: Double) -> LinearGradient {
+        v >= 0.85 ? skyGradient : v >= 0.65 ? indigoGradient : coralGradient
+    }
+
+    static func color(forAccuracy v: Double) -> Color {
+        v >= 0.85 ? sky : v >= 0.65 ? indigo : coral
+    }
 
     /// 错误类型的色块：按设置里的顺序取色，不在列表里的用灰色
     static func color(forErrorType type: String) -> Color {
-        let palette: [Color] = [
-            danger, info, Color.adaptive(light: 0x7C3AED, dark: 0xC4B5FD), warning,
-            Color.adaptive(light: 0x0369A1, dark: 0x7DD3FC), Color.adaptive(light: 0xBE185D, dark: 0xF9A8D4),
-        ]
+        let palette: [Color] = [coral, indigo, sky, gold,
+                                Color.adaptive(light: 0x7C3AED, dark: 0xDDD6FE),
+                                Color.adaptive(light: 0xBE185D, dark: 0xF9A8D4)]
         guard let i = AppConfig.errorTypes.firstIndex(of: type) else { return neutral }
         return palette[i % palette.count]
+    }
+
+    static func gradient(forErrorType type: String) -> LinearGradient {
+        switch (AppConfig.errorTypes.firstIndex(of: type) ?? 2) % 3 {
+        case 0: coralGradient
+        case 1: indigoGradient
+        default: skyGradient
+        }
+    }
+}
+
+/// 金色星光（图标上的四角星），表示 AI
+struct AIStar: View {
+    var size: CGFloat = 16
+
+    var body: some View {
+        Image(systemName: "sparkle")
+            .font(.system(size: size, weight: .bold))
+            .foregroundStyle(XueQingTheme.starlightGold)
+            .accessibilityHidden(true)
+    }
+}
+
+/// 主操作按钮的外观：靛紫渐变 + 白字
+struct GradientButtonLabel<Label: View>: View {
+    var height: CGFloat = 50
+    @ViewBuilder var label: Label
+
+    var body: some View {
+        label
+            .font(.headline)
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity, minHeight: height)
+            .background(Theme.actionGradient, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .shadow(color: XueQingTheme.nebulaIndigo.opacity(0.35), radius: 10, x: 0, y: 6)
+    }
+}
+
+/// 错题题号：图标同款红色椭圆圈
+struct MistakeNumber: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.subheadline.weight(.heavy))
+            .foregroundStyle(Theme.coral)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            .frame(width: 34, height: 24)
+            .overlay(Ellipse().stroke(XueQingTheme.crimsonRed, lineWidth: 2.5))
+    }
+}
+
+/// 一根带数字和标签的竖向光谱柱（今日主卡片用）
+struct TrioBar: View {
+    let value: Int
+    let label: String
+    let gradient: LinearGradient
+    /// 0–1，决定柱高
+    let ratio: Double
+
+    var body: some View {
+        VStack(spacing: 6) {
+            Text("\(value)")
+                .font(.title3.weight(.black).monospacedDigit())
+                .foregroundStyle(.white)
+            Capsule()
+                .fill(gradient)
+                .frame(width: 24, height: 24 + 70 * max(0, min(ratio, 1)))
+                .shadow(color: .black.opacity(0.3), radius: 6, x: 0, y: 4)
+            Text(label)
+                .font(.caption)
+                .foregroundStyle(Color(hex: 0xCBD5E1))
+        }
+        .frame(width: 54)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -87,6 +188,8 @@ struct MetricTile: View {
     var tint: Color = .primary
     var footnote: String?
     var footnoteColor: Color = Theme.neutral
+    /// 卡片顶部的色条（三色之一）
+    var stripe: LinearGradient?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -107,6 +210,13 @@ struct MetricTile: View {
             }
         }
         .card(padding: 12, radius: 14)
+        .overlay(alignment: .top) {
+            if let stripe {
+                stripe
+                    .frame(height: 3)
+                    .clipShape(UnevenRoundedRectangle(topLeadingRadius: 14, topTrailingRadius: 14, style: .continuous))
+            }
+        }
     }
 }
 
@@ -132,20 +242,19 @@ extension CardHeader where Trailing == EmptyView {
     }
 }
 
-/// 最近几次正确率的小柱状图（值 0–1，最后一根高亮）
+/// 最近几次正确率的小柱状图（值 0–1），按高低分三色
 struct MiniBars: View {
     let values: [Double]
-    var tint: Color = Theme.accent
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 3) {
-            ForEach(Array(values.enumerated()), id: \.offset) { i, v in
-                RoundedRectangle(cornerRadius: 2)
-                    .fill(i == values.count - 1 ? tint : tint.opacity(0.4))
-                    .frame(width: 5, height: max(3, 22 * v))
+            ForEach(Array(values.enumerated()), id: \.offset) { _, v in
+                Capsule()
+                    .fill(Theme.gradient(forAccuracy: v))
+                    .frame(width: 5, height: max(4, 24 * v))
             }
         }
-        .frame(height: 22, alignment: .bottom)
+        .frame(height: 24, alignment: .bottom)
         .accessibilityHidden(true)
     }
 }
@@ -155,7 +264,7 @@ struct BarRow: View {
     let label: String
     let count: Int
     let maxCount: Int
-    var tint: Color = Theme.accent
+    var fill: LinearGradient = Theme.indigoGradient
 
     var body: some View {
         HStack(spacing: 8) {
@@ -165,8 +274,8 @@ struct BarRow: View {
                 .lineLimit(1)
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
-                    Capsule().fill(Color(uiColor: .tertiarySystemFill))
-                    Capsule().fill(tint)
+                    Capsule().fill(Color.primary.opacity(0.08))
+                    Capsule().fill(fill)
                         .frame(width: geo.size.width * CGFloat(count) / CGFloat(max(maxCount, 1)))
                 }
             }

@@ -140,17 +140,24 @@ struct SubmissionDetailView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
-                    Spacer()
-                    VStack(alignment: .trailing, spacing: 6) {
-                        if submission.reviewed {
-                            Chip(text: "已人工确认", color: Theme.success, systemImage: "checkmark.seal.fill")
-                        } else {
-                            Chip(text: "已批改 · 待确认", color: Theme.warning)
+                    VStack(alignment: .leading, spacing: 7) {
+                        HStack {
+                            Spacer()
+                            if submission.reviewed {
+                                Chip(text: "已人工确认", color: Theme.sky, systemImage: "checkmark.seal.fill")
+                            } else {
+                                Chip(text: "待确认", color: Theme.gold)
+                            }
                         }
-                        Text(mistakeSummary)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.trailing)
+                        ratioBar
+                        HStack {
+                            Text("对 \(submission.correctCount)").foregroundStyle(Theme.sky)
+                            Spacer()
+                            Text(mistakeSummary).foregroundStyle(Theme.coral)
+                        }
+                        .font(.caption)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                     }
                 }
 
@@ -190,12 +197,29 @@ struct SubmissionDetailView: View {
         }
     }
 
+    /// 对错比例条：光谱色 = 对，珊瑚红 = 错
+    private var ratioBar: some View {
+        let total = max(submission.totalCount, 1)
+        let right = CGFloat(min(submission.correctCount, total)) / CGFloat(total)
+        return GeometryReader { geo in
+            HStack(spacing: 2) {
+                Capsule()
+                    .fill(LinearGradient(colors: [XueQingTheme.barSkyStart, XueQingTheme.barIndigoStart],
+                                         startPoint: .leading, endPoint: .trailing))
+                    .frame(width: max(0, (geo.size.width - 2) * right))
+                Capsule().fill(Theme.coralGradient)
+            }
+        }
+        .frame(height: 10)
+        .accessibilityHidden(true)
+    }
+
     private var mistakeSummary: String {
         let wrong = max(submission.totalCount - submission.correctCount, 0)
         var counts: [String: Int] = [:]
         for m in mistakes { counts[m.type, default: 0] += 1 }
         let types = counts.sorted { $0.value > $1.value }.prefix(2).map { "\($0.key) ×\($0.value)" }
-        return ([wrong > 0 ? "错 \(wrong) 题" : "全对"] + types).joined(separator: " · ")
+        return ([wrong > 0 ? "错 \(wrong)" : "全对"] + types).joined(separator: " · ")
     }
 
     // MARK: - 照片
@@ -234,7 +258,9 @@ struct SubmissionDetailView: View {
                 .tabViewStyle(.page(indexDisplayMode: images.count > 1 ? .always : .never))
                 .indexViewStyle(.page(backgroundDisplayMode: .always))
                 .frame(height: 380)
-                .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .background(Color(hex: 0xF8FAFC))
+                .clipShape(UnevenRoundedRectangle(topLeadingRadius: 8, bottomLeadingRadius: 8,
+                                                  bottomTrailingRadius: 8, topTrailingRadius: 28, style: .continuous))
 
                 Text(showingAnnotated ? "点图片可放大。保存和分享的是圈注后的图片。" : "点图片可放大。")
                     .font(.caption)
@@ -250,6 +276,7 @@ struct SubmissionDetailView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("错题 \(mistakes.count)").font(.headline)
+                SpectrumMiniBars().scaleEffect(0.75)
                 Spacer()
                 Button("添加错题", systemImage: "plus") {
                     editingMistake = Mistake(no: "", type: errorTypes.first ?? "其他", point: "", note: "")
@@ -322,20 +349,28 @@ struct SubmissionDetailView: View {
                 Button {
                     confirmingRegrade = true
                 } label: {
-                    barIcon("重批", systemImage: "arrow.clockwise")
+                    VStack(spacing: 3) {
+                        AIStar(size: 19)
+                        Text("重批").font(.caption2).foregroundStyle(Theme.gold)
+                    }
+                    .frame(width: 48, height: 48)
                 }
                 .disabled(submission.isGrading)
 
                 Button {
                     withAnimation { submission.reviewed.toggle() }
                 } label: {
-                    Label(submission.reviewed ? "已确认" : "确认无误",
-                          systemImage: submission.reviewed ? "checkmark.seal.fill" : "checkmark")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                        .foregroundStyle(submission.reviewed ? Theme.success : .white)
-                        .background(submission.reviewed ? Theme.success.opacity(0.14) : Theme.success,
-                                    in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    if submission.reviewed {
+                        Label("已确认", systemImage: "checkmark.seal.fill")
+                            .font(.headline)
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                            .foregroundStyle(Theme.sky)
+                            .background(Theme.sky.opacity(0.14), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    } else {
+                        GradientButtonLabel(height: 48) {
+                            Label("确认无误", systemImage: "checkmark")
+                        }
+                    }
                 }
                 .accessibilityHint(submission.reviewed ? "再点一次取消确认" : "AI 可能看错手写内容，核对后再确认")
             } else {
@@ -355,11 +390,12 @@ struct SubmissionDetailView: View {
                 Button {
                     AnalysisCoordinator.shared.enqueue(submission)
                 } label: {
-                    Label(submission.isGrading ? "批改中…" : "AI 批改", systemImage: "sparkles")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                        .foregroundStyle(.white)
-                        .background(Theme.accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    GradientButtonLabel(height: 48) {
+                        HStack(spacing: 6) {
+                            AIStar(size: 15)
+                            Text(submission.isGrading ? "批改中…" : "AI 批改")
+                        }
+                    }
                 }
                 .disabled(submission.isGrading)
                 .opacity(submission.isGrading ? 0.6 : 1)
@@ -460,13 +496,8 @@ private struct MistakeCard: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Text(mistake.no.trimmed.isEmpty ? "?" : mistake.no.trimmed)
-                .font(.subheadline.bold())
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-                .foregroundStyle(.white)
-                .frame(width: 30, height: 30)
-                .background(Theme.danger, in: Circle())
+            MistakeNumber(text: mistake.no.trimmed.isEmpty ? "?" : mistake.no.trimmed)
+                .padding(.top, 2)
 
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 6) {
@@ -499,8 +530,14 @@ private struct MistakeCard: View {
         }
         .card(padding: 12, radius: 14)
         .overlay(
+            LinearGradient(colors: [Theme.coral.opacity(selected ? 0.16 : 0), .clear],
+                           startPoint: .leading, endPoint: .trailing)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .allowsHitTesting(false)
+        )
+        .overlay(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(Theme.danger, lineWidth: selected ? 2 : 0)
+                .strokeBorder(Theme.coral, lineWidth: selected ? 1.5 : 0)
         )
         .contentShape(Rectangle())
     }

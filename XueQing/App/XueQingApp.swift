@@ -18,10 +18,10 @@ struct XueQingApp: App {
 
 struct RootView: View {
     @Environment(\.modelContext) private var context
-    @AppStorage(AppConfig.Keys.themeMode) private var themeModeRaw = AppThemeMode.system.rawValue
+    @AppStorage(AppConfig.Keys.themeMode) private var themeModeRaw = AppThemeMode.dark.rawValue
 
     private var themeMode: AppThemeMode {
-        AppThemeMode(rawValue: themeModeRaw) ?? .system
+        AppThemeMode(rawValue: themeModeRaw) ?? .dark
     }
 
     var body: some View {

@@ -42,6 +42,11 @@ struct StudentsHomeView: View {
             }
             .background(Theme.background)
             .navigationTitle("学生")
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    SpectrumMiniBars().accessibilityHidden(true)
+                }
+            }
             .searchable(text: $search, prompt: "搜索姓名")
             .navigationDestination(for: Student.self) { StudentDetailView(student: $0) }
             .navigationDestination(isPresented: $managingRoster) {
@@ -183,9 +188,9 @@ struct StudentsHomeView: View {
         let missing = students.filter { $0.todaySubmissions.isEmpty }.count
         let attention = students.filter(\.needsAttention).count
         return HStack(spacing: 10) {
-            MetricTile(title: "本周平均", value: stats.accuracyText)
-            MetricTile(title: "今日未交", value: "\(missing)", tint: missing > 0 ? Theme.warning : .primary)
-            MetricTile(title: "需关注", value: "\(attention)", tint: attention > 0 ? Theme.danger : .primary)
+            MetricTile(title: "本周平均", value: stats.accuracyText, stripe: Theme.skyGradient)
+            MetricTile(title: "今日未交", value: "\(missing)", stripe: Theme.indigoGradient)
+            MetricTile(title: "需关注", value: "\(attention)", tint: attention > 0 ? Theme.coral : .primary, stripe: Theme.coralGradient)
         }
     }
 
@@ -197,7 +202,7 @@ struct StudentsHomeView: View {
             HStack {
                 Text(search.trimmed.isEmpty ? "按名单顺序" : "搜索结果 \(list.count) 人")
                 Spacer()
-                Text("本周正确率 · 近 5 次")
+                Text("近 5 次 · 本周正确率")
             }
             .font(.caption)
             .foregroundStyle(.secondary)
@@ -233,18 +238,17 @@ private struct StudentRow: View {
     var body: some View {
         let attention = student.needsAttention
         let week = ReportGenerator.stats(ReportGenerator.submissions(of: student, weekStart: weekStart))
-        let tint = attention ? Theme.danger : Theme.accent
         HStack(spacing: 12) {
             StudentAvatar(name: student.name, size: 36)
             VStack(alignment: .leading, spacing: 3) {
-                Text(student.name).font(.body.weight(.medium))
+                Text(student.name).font(.body.weight(.bold))
                 todayChip(attention: attention)
             }
             Spacer()
-            MiniBars(values: student.recentAccuracies(), tint: tint)
+            MiniBars(values: student.recentAccuracies())
             Text(week.accuracyText)
-                .font(.headline.monospacedDigit())
-                .foregroundStyle(attention ? Theme.danger : .primary)
+                .font(.headline.weight(.black).monospacedDigit())
+                .foregroundStyle(attention ? Theme.coral : .primary)
                 .frame(width: 48, alignment: .trailing)
         }
         .padding(.horizontal, 14)
@@ -257,7 +261,7 @@ private struct StudentRow: View {
         let today = student.todaySubmissions
         let ungraded = today.filter(\.needsGrading).count
         if attention, today.isEmpty || today.allSatisfy({ $0.status == .done }) {
-            Chip(text: "正确率下滑，需关注", color: Theme.danger)
+            Chip(text: "正确率连续下滑", color: Theme.coral)
         } else if today.isEmpty {
             Chip(text: "今日未交")
         } else if ungraded > 0 {

@@ -6,7 +6,7 @@ struct SettingsView: View {
     @AppStorage(AppConfig.Keys.grade) private var grade = ""
     @AppStorage(AppConfig.Keys.audience) private var audience = "家长"
     @AppStorage(AppConfig.Keys.autoAnalyze) private var autoAnalyze = false
-    @AppStorage(AppConfig.Keys.themeMode) private var themeModeRaw = AppThemeMode.system.rawValue
+    @AppStorage(AppConfig.Keys.themeMode) private var themeModeRaw = AppThemeMode.dark.rawValue
 
     @State private var errorTypes = AppConfig.errorTypes
     @State private var newType = ""
