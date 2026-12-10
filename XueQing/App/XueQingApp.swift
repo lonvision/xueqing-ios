@@ -28,17 +28,17 @@ struct RootView: View {
         TabView {
             CaptureHomeView()
                 .tabItem {
-                    Label("拍作业", systemImage: "camera")
+                    Label("今日", systemImage: "camera")
                         .environment(\.symbolVariants, .none)
                 }
-            ClassListView()
+            StudentsHomeView()
                 .tabItem {
                     Label("学生", systemImage: "person.2")
                         .environment(\.symbolVariants, .none)
                 }
             ReportsHomeView()
                 .tabItem {
-                    Label("报告", systemImage: "chart.bar")
+                    Label("周报", systemImage: "chart.bar")
                         .environment(\.symbolVariants, .none)
                 }
             SettingsView()

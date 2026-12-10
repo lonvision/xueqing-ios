@@ -1,13 +1,20 @@
 import SwiftUI
 import SwiftData
 
-/// 作业详情页（暗夜星卷视觉版）：暗房画框式红圈检视、百分比得分仪表卡、珊瑚红左边框错题卡片。
+/// 查看照片 + 校对批改结果
 struct SubmissionDetailView: View {
     @Bindable var submission: Submission
 
     @State private var images: [UIImage] = []
     @State private var mistakes: [Mistake] = []
+    /// 圈注版（保存、分享用的就是它）
     @State private var annotated: [UIImage] = []
+    /// 选中错题后，那一页带高亮的显示版（只在屏幕上显示）
+    @State private var highlightPage: Int?
+    @State private var highlightImage: UIImage?
+    @State private var selectedMistakeID: UUID?
+    @State private var editingMistake: Mistake?
+    @State private var editingScore = false
     @State private var showMarks = true
     @State private var currentPage = 0
     @State private var previewIndex: Int?
@@ -16,41 +23,53 @@ struct SubmissionDetailView: View {
     @State private var notice: String?
     private let errorTypes = AppConfig.errorTypes
 
+    private var isDone: Bool { submission.status == .done }
+
     private var hasMarks: Bool {
-        submission.status == .done && mistakes.contains(where: \.hasMark)
+        isDone && mistakes.contains(where: \.hasMark)
     }
 
-    private var displayImages: [UIImage] {
-        hasMarks && showMarks && annotated.count == images.count ? annotated : images
+    private var showingAnnotated: Bool {
+        hasMarks && showMarks && annotated.count == images.count
     }
 
-    private var headerTitle: String {
-        if let name = submission.student?.name, !name.isEmpty {
-            return "\(name) · \(submission.subject)作业"
-        }
-        return "\(submission.subject) · \(submission.title)"
+    /// 屏幕上显示的第 i 页
+    private func displayImage(_ i: Int) -> UIImage? {
+        guard images.indices.contains(i) else { return nil }
+        guard showingAnnotated else { return images[i] }
+        if highlightPage == i, let highlightImage { return highlightImage }
+        return annotated[i]
+    }
+
+    /// 保存、分享用的图片（不带高亮）
+    private var exportImages: [UIImage] {
+        showingAnnotated ? annotated : images
     }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                darkroomPhotoCard
-                gradingSection
-                if submission.status == .done {
-                    scoreDashboardCard
+            VStack(alignment: .leading, spacing: 12) {
+                scoreCard
+                photoCard
+                if isDone {
                     mistakesSection
-                    summaryCard
-                    reviewedCard
+                    commentCard
                 }
             }
-            .padding(16)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
         }
-        .background(XueQingTheme.pageBackground.ignoresSafeArea())
-        .navigationTitle(headerTitle)
+        .background(Theme.background)
+        .safeAreaInset(edge: .bottom) { bottomBar }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                StatusBadge(status: submission.status)
+            ToolbarItem(placement: .principal) {
+                VStack(spacing: 0) {
+                    Text(submission.student?.name ?? "作业").font(.headline)
+                    Text("\(submission.subject) · \(submission.date.shortLabel)")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
             }
         }
         .onAppear {
@@ -62,6 +81,13 @@ struct SubmissionDetailView: View {
             submission.mistakes = newValue
             refreshAnnotated()
         }
+        .onChange(of: submission.statusRaw) { _, _ in
+            selectedMistakeID = nil
+            mistakes = submission.mistakes
+        }
+        .onChange(of: submission.totalCount) { _, total in
+            if submission.correctCount > total { submission.correctCount = total }
+        }
         .alert("提示", isPresented: Binding(
             get: { notice != nil },
             set: { if !$0 { notice = nil } }
@@ -70,352 +96,342 @@ struct SubmissionDetailView: View {
         } message: {
             Text(notice ?? "")
         }
-        .onChange(of: submission.statusRaw) { _, _ in
-            mistakes = submission.mistakes
-        }
-        .onChange(of: submission.totalCount) { _, total in
-            if submission.correctCount > total { submission.correctCount = total }
-        }
         .confirmationDialog("重新 AI 批改会覆盖当前结果（包括你手动改过的内容）", isPresented: $confirmingRegrade, titleVisibility: .visible) {
             Button("重新批改", role: .destructive) {
                 AnalysisCoordinator.shared.enqueue(submission)
             }
             Button("取消", role: .cancel) {}
         }
+        .sheet(item: $editingMistake) { m in
+            MistakeEditor(
+                draft: m,
+                isNew: !mistakes.contains { $0.id == m.id },
+                errorTypes: typeOptions(including: m.type),
+                onSave: { saveMistake($0) },
+                onDelete: { deleteMistake(m.id) }
+            )
+        }
         .fullScreenCover(item: Binding(
             get: { previewIndex.map { PreviewItem(index: $0) } },
             set: { previewIndex = $0?.index }
         )) { item in
-            ImagePreview(image: displayImages[safe: item.index] ?? images[item.index]) { previewIndex = nil }
+            if let image = displayImage(item.index) {
+                ImagePreview(image: image) { previewIndex = nil }
+            }
         }
     }
 
-    // MARK: - 暗房画框式照片与红圈检视
+    // MARK: - 分数 / 状态
 
-    private var darkroomPhotoCard: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            VStack(spacing: 11) {
-                HStack {
-                    Text(images.isEmpty ? "没有找到照片" : "第 \(currentPage + 1) / \(images.count) 页 · 点击可放大")
-                        .font(.caption)
-                        .foregroundStyle(Color(hex: 0xCBD5E1))
-                    Spacer()
-                    if hasMarks {
-                        Button {
-                            showMarks.toggle()
-                        } label: {
-                            Text(showMarks ? "红圈标注：开" : "红圈标注：关")
-                                .font(.caption2.weight(.bold))
-                                .foregroundStyle(showMarks ? Color(hex: 0xFDA4AF) : Color(hex: 0xCBD5E1))
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 4)
-                                .background(
-                                    showMarks ? Color(hex: 0xF43F5E, alpha: 0.25) : Color.white.opacity(0.12),
-                                    in: Capsule()
-                                )
+    @ViewBuilder
+    private var scoreCard: some View {
+        if isDone {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .center, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(alignment: .firstTextBaseline, spacing: 0) {
+                            Text("\(submission.correctCount)")
+                                .font(.system(size: 34, weight: .bold).monospacedDigit())
+                            Text("/\(submission.totalCount)")
+                                .font(.title3.weight(.semibold).monospacedDigit())
+                                .foregroundStyle(.secondary)
                         }
-                        .buttonStyle(.plain)
+                        Text("正确率 \(percentText(submission.accuracy))")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    VStack(alignment: .trailing, spacing: 6) {
+                        if submission.reviewed {
+                            Chip(text: "已人工确认", color: Theme.success, systemImage: "checkmark.seal.fill")
+                        } else {
+                            Chip(text: "已批改 · 待确认", color: Theme.warning)
+                        }
+                        Text(mistakeSummary)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.trailing)
                     }
                 }
 
-                if !images.isEmpty {
-                    TabView(selection: $currentPage) {
-                        ForEach(displayImages.indices, id: \.self) { i in
-                            Image(uiImage: displayImages[i])
+                if editingScore || submission.totalCount == 0 {
+                    Divider()
+                    Stepper("题目数：\(submission.totalCount)", value: $submission.totalCount, in: 0...300)
+                    Stepper("正确：\(submission.correctCount)", value: $submission.correctCount, in: 0...max(submission.totalCount, 0))
+                }
+                if submission.totalCount > 0 {
+                    Button(editingScore ? "收起" : "修改题数和正确数") {
+                        withAnimation { editingScore.toggle() }
+                    }
+                    .font(.footnote)
+                }
+            }
+            .card()
+        } else if submission.isGrading {
+            HStack(spacing: 12) {
+                ProgressView()
+                Text("AI 正在批改，稍等片刻…")
+                    .font(.subheadline)
+                Spacer()
+                StatusBadge(status: submission.status)
+            }
+            .card()
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                StatusBadge(status: submission.status)
+                if let message = submission.errorMessage, submission.status == .failed {
+                    Text(message).font(.footnote).foregroundStyle(Theme.danger)
+                }
+                Text("照片已保存。可以让 AI 批改，也可以自己录入题数、正确数和错题。")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            .card()
+        }
+    }
+
+    private var mistakeSummary: String {
+        let wrong = max(submission.totalCount - submission.correctCount, 0)
+        var counts: [String: Int] = [:]
+        for m in mistakes { counts[m.type, default: 0] += 1 }
+        let types = counts.sorted { $0.value > $1.value }.prefix(2).map { "\($0.key) ×\($0.value)" }
+        return ([wrong > 0 ? "错 \(wrong) 题" : "全对"] + types).joined(separator: " · ")
+    }
+
+    // MARK: - 照片
+
+    private var photoCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if images.isEmpty {
+                Text("没有找到照片").foregroundStyle(.secondary)
+            } else {
+                HStack {
+                    if hasMarks {
+                        Picker("显示", selection: $showMarks) {
+                            Text("圈注").tag(true)
+                            Text("原图").tag(false)
+                        }
+                        .pickerStyle(.segmented)
+                        .frame(width: 140)
+                    }
+                    Spacer()
+                    Text("第 \(currentPage + 1) / \(images.count) 页")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                TabView(selection: $currentPage) {
+                    ForEach(images.indices, id: \.self) { i in
+                        if let image = displayImage(i) {
+                            Image(uiImage: image)
                                 .resizable()
                                 .scaledToFit()
                                 .onTapGesture { previewIndex = i }
                                 .tag(i)
                         }
                     }
-                    .tabViewStyle(.page)
-                    .indexViewStyle(.page(backgroundDisplayMode: .always))
-                    .frame(height: 350)
-                    .background(Color(hex: 0x020617), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-
-                    HStack {
-                        Button {
-                            Task { await save([displayImages[safe: currentPage]].compactMap { $0 }) }
-                        } label: {
-                            Label("保存本页", systemImage: "square.and.arrow.down")
-                                .font(.caption)
-                                .foregroundStyle(Color(hex: 0xCBD5E1))
-                        }
-                        Spacer()
-                        if images.count > 1 {
-                            Button {
-                                Task { await save(displayImages) }
-                            } label: {
-                                Label("全部保存", systemImage: "square.and.arrow.down.on.square")
-                                    .font(.caption)
-                                    .foregroundStyle(Color(hex: 0xCBD5E1))
-                            }
-                            Spacer()
-                        }
-                        if let image = displayImages[safe: currentPage] {
-                            ShareLink(
-                                item: Image(uiImage: image),
-                                preview: SharePreview(shareTitle, image: Image(uiImage: image))
-                            ) {
-                                Label("分享图片", systemImage: "square.and.arrow.up")
-                                    .font(.caption.weight(.bold))
-                                    .foregroundStyle(Color(hex: 0xA5B4FC))
-                            }
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(saving)
-                    .padding(.horizontal, 4)
                 }
-            }
-            .padding(14)
-            .background(XueQingTheme.starrySlate, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .tabViewStyle(.page(indexDisplayMode: images.count > 1 ? .always : .never))
+                .indexViewStyle(.page(backgroundDisplayMode: .always))
+                .frame(height: 380)
+                .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
-            Text("\(submission.title) · \(submission.date.shortLabel)" + (hasMarks && showMarks ? " · 保存和分享的是圈注后的图片" : ""))
-                .font(.caption)
-                .foregroundStyle(XueQingTheme.textSecondary)
-                .padding(.horizontal, 6)
-        }
-    }
-
-    // MARK: - 未批改/失败时的批改触发区
-
-    @ViewBuilder
-    private var gradingSection: some View {
-        if submission.status != .done {
-            XueQingCard {
-                VStack(alignment: .leading, spacing: 10) {
-                    if let message = submission.errorMessage, submission.status == .failed {
-                        Text(message)
-                            .font(.caption)
-                            .foregroundStyle(XueQingTheme.barCoralEnd)
-                    }
-                    if !submission.isGrading {
-                        Button {
-                            AnalysisCoordinator.shared.enqueue(submission)
-                        } label: {
-                            HStack(spacing: 8) {
-                                Image(systemName: "sparkles")
-                                    .foregroundStyle(XueQingTheme.starlightGold)
-                                Text("AI 批改这份作业")
-                                    .font(.subheadline.weight(.bold))
-                            }
-                            .foregroundStyle(.white)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 13)
-                            .background(XueQingTheme.aiMagicGradient, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    if submission.needsGrading {
-                        Button {
-                            submission.errorMessage = nil
-                            submission.status = .done
-                        } label: {
-                            Label("手动录入结果", systemImage: "pencil")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(XueQingTheme.textPrimary)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 11)
-                                .background(XueQingTheme.cardAltBackground, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 13, style: .continuous)
-                                        .stroke(XueQingTheme.subtleBorder, lineWidth: 1)
-                                )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
+                Text(showingAnnotated ? "点图片可放大。保存和分享的是圈注后的图片。" : "点图片可放大。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
         }
+        .card(padding: 10)
     }
 
-    // MARK: - 百分比得分仪表卡
-
-    private var scoreDashboardCard: some View {
-        let pctText = submission.accuracy.map { String(format: "%.0f%%", $0 * 100) } ?? "-"
-        return XueQingCard {
-            VStack(spacing: 12) {
-                HStack(spacing: 12) {
-                    Text(pctText)
-                        .font(.subheadline.monospacedDigit().weight(.black))
-                        .foregroundStyle(.white)
-                        .frame(width: 50, height: 50)
-                        .background(
-                            LinearGradient(colors: [XueQingTheme.barIndigoStart, XueQingTheme.barIndigoEnd], startPoint: .top, endPoint: .bottom),
-                            in: RoundedRectangle(cornerRadius: 15, style: .continuous)
-                        )
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("本次得分（可微调）")
-                            .font(.caption)
-                            .foregroundStyle(XueQingTheme.textSecondary)
-                        Text("正确 \(submission.correctCount) / 共 \(submission.totalCount) 题")
-                            .font(.headline.monospacedDigit().weight(.heavy))
-                            .foregroundStyle(XueQingTheme.textPrimary)
-                    }
-                    Spacer()
-                    Button {
-                        confirmingRegrade = true
-                    } label: {
-                        HStack(spacing: 3) {
-                            Image(systemName: "sparkles").font(.caption2)
-                            Text("重批").font(.caption.weight(.bold))
-                        }
-                        .foregroundStyle(XueQingTheme.chipForeground)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(XueQingTheme.chipBackground, in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                Divider()
-                Stepper("题目总数：\(submission.totalCount)", value: $submission.totalCount, in: 0...300)
-                    .font(.subheadline.monospacedDigit())
-                Stepper("正确题数：\(submission.correctCount)", value: $submission.correctCount, in: 0...max(submission.totalCount, 0))
-                    .font(.subheadline.monospacedDigit())
-            }
-        }
-    }
-
-    // MARK: - 珊瑚红左边框错题卡片
+    // MARK: - 错题
 
     private var mistakesSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("错题明细（\(mistakes.count)）")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(XueQingTheme.textSecondary)
+                Text("错题 \(mistakes.count)").font(.headline)
                 Spacer()
-                Button {
-                    mistakes.append(Mistake(no: "", type: errorTypes.first ?? "其他", point: "", note: ""))
-                } label: {
-                    Label("添加错题", systemImage: "plus")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(XueQingTheme.chipForeground)
+                Button("添加错题", systemImage: "plus") {
+                    editingMistake = Mistake(no: "", type: errorTypes.first ?? "其他", point: "", note: "")
                 }
+                .font(.subheadline)
             }
-            .padding(.horizontal, 4)
+            .padding(.horizontal, 2)
+            .padding(.top, 4)
 
-            ForEach($mistakes) { $m in
-                HStack(spacing: 0) {
-                    Rectangle()
-                        .fill(Color(hex: 0xF43F5E))
-                        .frame(width: 4)
+            if mistakes.isEmpty {
+                Text("没有错题。")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .card()
+            }
+            ForEach(mistakes) { m in
+                MistakeCard(
+                    mistake: m,
+                    selected: selectedMistakeID == m.id,
+                    onEdit: { editingMistake = m }
+                )
+                .onTapGesture { select(m) }
+            }
+            if mistakes.contains(where: \.hasMark) {
+                Text("点错题卡片，照片上对应的圈会高亮。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 2)
+            }
+        }
+    }
 
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(spacing: 8) {
-                            Text(m.no.trimmed.isEmpty ? "错题" : "第 \(m.no) 题")
-                                .font(.caption2.weight(.bold))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
-                                .background(XueQingTheme.crimsonRed, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+    private var commentCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("评语").font(.headline)
+            TextField("写几句评语（可选）", text: $submission.summary, axis: .vertical)
+                .lineLimit(2...8)
+        }
+        .card()
+    }
 
-                            Picker("类型", selection: $m.type) {
-                                ForEach(typeOptions(including: m.type), id: \.self) { Text($0).tag($0) }
-                            }
-                            .pickerStyle(.menu)
-                            .labelsHidden()
-                            .tint(XueQingTheme.starlightAmber)
+    // MARK: - 底部操作栏
 
-                            Spacer()
-
-                            if let page = m.page, m.box != nil {
-                                Button("去掉圈注") {
-                                    m.box = nil
-                                    m.page = nil
-                                }
-                                .font(.caption2.weight(.bold))
-                                .foregroundStyle(Color(hex: 0xF43F5E))
-                                .buttonStyle(.plain)
-                                .accessibilityLabel("去掉第 \(page) 页圈注")
-                            }
-
-                            Button(role: .destructive) {
-                                mistakes.removeAll { $0.id == m.id }
-                            } label: {
-                                Image(systemName: "trash")
-                                    .font(.caption)
-                                    .foregroundStyle(XueQingTheme.textSecondary)
-                            }
-                            .buttonStyle(.plain)
-                        }
-
-                        HStack(spacing: 8) {
-                            TextField("题号", text: $m.no)
-                                .frame(width: 68)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 7)
-                                .background(XueQingTheme.cardAltBackground, in: RoundedRectangle(cornerRadius: 10))
-                            TextField("知识点", text: $m.point)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 7)
-                                .background(XueQingTheme.cardAltBackground, in: RoundedRectangle(cornerRadius: 10))
-                        }
-                        .font(.subheadline)
-
-                        TextField("错因说明", text: $m.note, axis: .vertical)
-                            .font(.footnote)
-                            .foregroundStyle(XueQingTheme.textSecondary)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 7)
-                            .background(XueQingTheme.cardAltBackground, in: RoundedRectangle(cornerRadius: 10))
-
-                        if let page = m.page, m.box != nil {
-                            Text("已在第 \(page) 页照片圈出位置")
-                                .font(.caption2)
-                                .foregroundStyle(XueQingTheme.textSecondary)
+    private var bottomBar: some View {
+        HStack(spacing: 8) {
+            if isDone {
+                Menu {
+                    Button("保存本页", systemImage: "square.and.arrow.down") {
+                        Task { await save([exportImages[safe: currentPage]].compactMap { $0 }) }
+                    }
+                    if images.count > 1 {
+                        Button("全部保存（\(images.count) 页）", systemImage: "square.and.arrow.down.on.square") {
+                            Task { await save(exportImages) }
                         }
                     }
-                    .padding(12)
+                } label: {
+                    barIcon("保存", systemImage: "square.and.arrow.down")
                 }
-                .background(XueQingTheme.cardBackground)
-                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .stroke(XueQingTheme.subtleBorder, lineWidth: 1)
-                )
+                .disabled(images.isEmpty || saving)
+
+                if let image = exportImages[safe: currentPage] {
+                    ShareLink(
+                        item: Image(uiImage: image),
+                        preview: SharePreview(shareTitle, image: Image(uiImage: image))
+                    ) {
+                        barIcon("分享", systemImage: "square.and.arrow.up")
+                    }
+                }
+
+                Button {
+                    confirmingRegrade = true
+                } label: {
+                    barIcon("重批", systemImage: "arrow.clockwise")
+                }
+                .disabled(submission.isGrading)
+
+                Button {
+                    withAnimation { submission.reviewed.toggle() }
+                } label: {
+                    Label(submission.reviewed ? "已确认" : "确认无误",
+                          systemImage: submission.reviewed ? "checkmark.seal.fill" : "checkmark")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .foregroundStyle(submission.reviewed ? Theme.success : .white)
+                        .background(submission.reviewed ? Theme.success.opacity(0.14) : Theme.success,
+                                    in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+                .accessibilityHint(submission.reviewed ? "再点一次取消确认" : "AI 可能看错手写内容，核对后再确认")
+            } else {
+                Button {
+                    submission.errorMessage = nil
+                    submission.status = .done
+                    editingScore = true
+                } label: {
+                    Text("手动录入")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .foregroundStyle(Theme.accentText)
+                        .background(XueQingTheme.chipBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+                .disabled(submission.isGrading)
+
+                Button {
+                    AnalysisCoordinator.shared.enqueue(submission)
+                } label: {
+                    Label(submission.isGrading ? "批改中…" : "AI 批改", systemImage: "sparkles")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .foregroundStyle(.white)
+                        .background(Theme.accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+                .disabled(submission.isGrading)
+                .opacity(submission.isGrading ? 0.6 : 1)
             }
         }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 14)
+        .padding(.top, 10)
+        .padding(.bottom, 6)
+        .background(.bar)
     }
 
-    private var summaryCard: some View {
-        XueQingCard {
-            Text("作业评语")
-                .font(.caption.weight(.bold))
-                .foregroundStyle(XueQingTheme.chipForeground)
-                .padding(.bottom, 8)
-            TextField("输入面向老师的客观评语", text: $submission.summary, axis: .vertical)
-                .font(.subheadline)
-                .padding(10)
-                .background(XueQingTheme.cardAltBackground, in: RoundedRectangle(cornerRadius: 12))
+    private func barIcon(_ text: String, systemImage: String) -> some View {
+        VStack(spacing: 3) {
+            Image(systemName: systemImage).font(.system(size: 19))
+            Text(text).font(.caption2)
         }
+        .foregroundStyle(.primary)
+        .frame(width: 48, height: 48)
     }
 
-    private var reviewedCard: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            XueQingCard(padding: 14) {
-                Toggle("已人工核对确认", isOn: $submission.reviewed)
-                    .font(.subheadline.weight(.bold))
-                    .tint(XueQingTheme.emeraldGreen)
-            }
-            Text("AI 可能看错手写内容，建议快速核对后再开启确认。")
-                .font(.caption)
-                .foregroundStyle(XueQingTheme.textSecondary)
-                .padding(.horizontal, 6)
-        }
-    }
+    // MARK: - 动作
 
     private var shareTitle: String {
         "\(submission.student?.name ?? "作业") \(submission.subject) \(submission.date.dayLabel)"
+    }
+
+    private func select(_ m: Mistake) {
+        if selectedMistakeID == m.id {
+            selectedMistakeID = nil
+        } else {
+            selectedMistakeID = m.id
+            if let page = m.page, m.box != nil, images.indices.contains(page - 1) {
+                showMarks = true
+                withAnimation { currentPage = page - 1 }
+            }
+        }
+        refreshHighlight()
+    }
+
+    private func saveMistake(_ m: Mistake) {
+        if let i = mistakes.firstIndex(where: { $0.id == m.id }) {
+            mistakes[i] = m
+        } else {
+            mistakes.append(m)
+        }
+    }
+
+    private func deleteMistake(_ id: UUID) {
+        mistakes.removeAll { $0.id == id }
+        if selectedMistakeID == id { selectedMistakeID = nil }
     }
 
     private func refreshAnnotated() {
         annotated = images.enumerated().map { index, image in
             ImageAnnotator.render(image, mistakes: mistakes, pageIndex: index)
         }
+        refreshHighlight()
+    }
+
+    private func refreshHighlight() {
+        guard let id = selectedMistakeID,
+              let m = mistakes.first(where: { $0.id == id }),
+              m.hasMark, let page = m.page,
+              images.indices.contains(page - 1)
+        else {
+            highlightPage = nil
+            highlightImage = nil
+            return
+        }
+        highlightImage = ImageAnnotator.render(images[page - 1], mistakes: mistakes, pageIndex: page - 1, highlightID: id)
+        highlightPage = page - 1
     }
 
     private func save(_ list: [UIImage]) async {
@@ -432,6 +448,120 @@ struct SubmissionDetailView: View {
 
     private func typeOptions(including current: String) -> [String] {
         errorTypes.contains(current) || current.isEmpty ? errorTypes : errorTypes + [current]
+    }
+}
+
+// MARK: - 错题卡片
+
+private struct MistakeCard: View {
+    let mistake: Mistake
+    let selected: Bool
+    let onEdit: () -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Text(mistake.no.trimmed.isEmpty ? "?" : mistake.no.trimmed)
+                .font(.subheadline.bold())
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .foregroundStyle(.white)
+                .frame(width: 30, height: 30)
+                .background(Theme.danger, in: Circle())
+
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 6) {
+                    if !mistake.type.isEmpty {
+                        Chip(text: mistake.type, color: Theme.color(forErrorType: mistake.type))
+                    }
+                    if !mistake.point.trimmed.isEmpty {
+                        Text(mistake.point)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+                if !mistake.note.trimmed.isEmpty {
+                    Text(mistake.note).font(.subheadline)
+                }
+                if !mistake.hasMark {
+                    Text("未在照片上圈出")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Spacer(minLength: 0)
+            Button(action: onEdit) {
+                Image(systemName: "square.and.pencil")
+                    .frame(width: 36, height: 36)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("编辑错题")
+        }
+        .card(padding: 12, radius: 14)
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(Theme.danger, lineWidth: selected ? 2 : 0)
+        )
+        .contentShape(Rectangle())
+    }
+}
+
+// MARK: - 错题编辑
+
+struct MistakeEditor: View {
+    @State var draft: Mistake
+    let isNew: Bool
+    let errorTypes: [String]
+    let onSave: (Mistake) -> Void
+    let onDelete: () -> Void
+
+    @Environment(\.dismiss) var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("题号", text: $draft.no)
+                    Picker("错误类型", selection: $draft.type) {
+                        ForEach(errorTypes, id: \.self) { Text($0).tag($0) }
+                    }
+                    TextField("知识点", text: $draft.point)
+                    TextField("说明", text: $draft.note, axis: .vertical)
+                        .lineLimit(2...6)
+                }
+                if let page = draft.page, draft.box != nil {
+                    Section {
+                        Label("已在第 \(page) 页圈出", systemImage: "circle.dashed")
+                            .foregroundStyle(Theme.danger)
+                        Button("去掉圈注", role: .destructive) {
+                            draft.box = nil
+                            draft.page = nil
+                        }
+                    }
+                }
+                if !isNew {
+                    Section {
+                        Button("删除这道错题", role: .destructive) {
+                            onDelete()
+                            dismiss()
+                        }
+                    }
+                }
+            }
+            .navigationTitle(isNew ? "添加错题" : "编辑错题")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存") {
+                        onSave(draft)
+                        dismiss()
+                    }
+                }
+            }
+        }
     }
 }
 

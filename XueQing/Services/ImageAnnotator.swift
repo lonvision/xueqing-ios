@@ -6,7 +6,8 @@ import Photos
 enum ImageAnnotator {
     /// - Parameters:
     ///   - pageIndex: 照片下标（从 0 开始）
-    static func render(_ image: UIImage, mistakes: [Mistake], pageIndex: Int) -> UIImage {
+    ///   - highlightID: 要突出显示的错题（只用于屏幕显示，保存时不传）
+    static func render(_ image: UIImage, mistakes: [Mistake], pageIndex: Int, highlightID: UUID? = nil) -> UIImage {
         let marks = mistakes.filter { $0.page == pageIndex + 1 && $0.box != nil }
         guard !marks.isEmpty else { return image }
 
@@ -35,7 +36,12 @@ enum ImageAnnotator {
                 rect = rect.insetBy(dx: -(rect.width * 0.06 + lineWidth), dy: -(rect.height * 0.15 + lineWidth))
 
                 let ellipse = UIBezierPath(ovalIn: rect)
-                ellipse.lineWidth = lineWidth
+                let highlighted = mark.id == highlightID
+                if highlighted {
+                    UIColor(red: 1, green: 0.85, blue: 0.1, alpha: 0.28).setFill()
+                    ellipse.fill()
+                }
+                ellipse.lineWidth = highlighted ? lineWidth * 1.8 : lineWidth
                 red.setStroke()
                 ellipse.stroke()
 
