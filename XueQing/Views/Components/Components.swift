@@ -166,7 +166,7 @@ struct SubmissionRow: View {
     }
 }
 
-/// 周报内容视图（兼顾屏幕预览与白底 PDF 分享渲染）
+/// 学情总结内容视图（兼顾屏幕预览与白底 PDF 分享渲染）
 struct ReportContentView: View {
     let report: WeeklyReport
 
@@ -175,10 +175,10 @@ struct ReportContentView: View {
             StarryHeroCard {
                 HStack(alignment: .center) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("\(report.student?.name ?? "学生") · 学情周报")
+                        Text("\(report.student?.name ?? "学生") · 学情总结")
                             .font(.title3.weight(.heavy))
                             .foregroundStyle(.white)
-                        Text(Week.label(report.weekStart))
+                        Text("\(report.period.label)（共 \(report.period.dayCount) 天）")
                             .font(.caption)
                             .foregroundStyle(Color(hex: 0xC7D2FE))
                     }

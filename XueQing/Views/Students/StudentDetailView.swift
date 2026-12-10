@@ -1,11 +1,14 @@
 import SwiftUI
 import SwiftData
 
-/// 学生详情页（暗夜星卷视觉版）：暗夜星卷本周学情卡、AI 一键生成周报、历史报告与作业记录。
+/// 学生详情页：所选时间段的学情卡、AI 一键生成学情总结、历史总结与作业记录。
 struct StudentDetailView: View {
     @Environment(\.modelContext) private var context
     @Bindable var student: Student
 
+    @AppStorage(PeriodStore.presetKey) private var presetRaw = PeriodPreset.thisWeek.rawValue
+    @AppStorage(PeriodStore.customStartKey) private var customStart = PeriodStore.defaultCustomStart
+    @AppStorage(PeriodStore.customEndKey) private var customEnd = PeriodStore.defaultCustomEnd
     @State private var generating = false
     @State private var errorText: String?
 
@@ -17,8 +20,18 @@ struct StudentDetailView: View {
         student.reports.sorted { $0.weekStart > $1.weekStart }
     }
 
+    /// 和「学情」页共用的时间段
+    private var period: SummaryPeriod {
+        PeriodStore.resolve(preset: presetRaw, customStart: customStart, customEnd: customEnd)
+    }
+
+    private var periodTitle: String {
+        let preset = PeriodPreset(rawValue: presetRaw) ?? .thisWeek
+        return preset == .custom ? period.label : "\(preset.label) · \(period.label)"
+    }
+
     private var thisWeekStats: WeeklyStats {
-        ReportGenerator.stats(ReportGenerator.submissions(of: student, weekStart: Week.start(of: .now)))
+        ReportGenerator.stats(ReportGenerator.submissions(of: student, in: period))
     }
 
     var body: some View {
@@ -26,7 +39,7 @@ struct StudentDetailView: View {
             Section {
                 StarryHeroCard {
                     HStack {
-                        Text("本周学情")
+                        Text(periodTitle)
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(Color(hex: 0xC7D2FE))
                         Spacer()
@@ -37,13 +50,18 @@ struct StudentDetailView: View {
                     HStack(spacing: 10) {
                         StatTile(title: "已批改作业", value: "\(thisWeekStats.submissionCount) 份", darkTranslucent: true)
                         StatTile(
-                            title: "本周正确率",
+                            title: "正确率",
                             value: thisWeekStats.accuracyText,
                             darkTranslucent: true,
                             highlightColor: XueQingTheme.starlightGold
                         )
                     }
-                    .padding(.bottom, 14)
+                    .padding(.bottom, 8)
+
+                    Text("时间段在「学情」页切换")
+                        .font(.caption2)
+                        .foregroundStyle(Color(hex: 0x94A3B8))
+                        .padding(.bottom, 10)
 
                     Button {
                         Task { await generate() }
@@ -55,7 +73,7 @@ struct StudentDetailView: View {
                             } else {
                                 Image(systemName: "sparkles")
                                     .foregroundStyle(XueQingTheme.starlightGold)
-                                Text("生成本周学情报告")
+                                Text(student.report(for: period) == nil ? "生成学情总结" : "重新生成学情总结")
                             }
                         }
                         .font(.subheadline.weight(.bold))
@@ -72,11 +90,11 @@ struct StudentDetailView: View {
             }
 
             if !reports.isEmpty {
-                Section("历史报告") {
+                Section("历史学情总结") {
                     ForEach(reports) { report in
                         NavigationLink(value: report) {
                             HStack {
-                                Text(Week.label(report.weekStart))
+                                Text(report.period.label)
                                     .foregroundStyle(XueQingTheme.textPrimary)
                                 Spacer()
                                 Text(String(format: "%.0f%%", report.accuracy * 100))
@@ -136,7 +154,7 @@ struct StudentDetailView: View {
         generating = true
         defer { generating = false }
         do {
-            _ = try await ReportGenerator.generate(for: student, weekStart: Week.start(of: .now), context: context)
+            _ = try await ReportGenerator.generate(for: student, period: period, context: context)
         } catch {
             errorText = error.localizedDescription
         }

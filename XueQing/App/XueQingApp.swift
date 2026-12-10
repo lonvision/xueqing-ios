@@ -38,7 +38,7 @@ struct RootView: View {
                 }
             ReportsHomeView()
                 .tabItem {
-                    Label("周报", systemImage: "chart.bar")
+                    Label("学情", systemImage: "chart.bar")
                         .environment(\.symbolVariants, .none)
                 }
             SettingsView()

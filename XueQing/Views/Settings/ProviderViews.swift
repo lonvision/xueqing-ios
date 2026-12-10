@@ -56,7 +56,7 @@ struct ProviderListView: View {
     private func roles(of provider: AIProvider) -> [String] {
         var result: [String] = []
         if store.provider(for: .analysis)?.id == provider.id { result.append("批改") }
-        if store.provider(for: .report)?.id == provider.id { result.append("周报") }
+        if store.provider(for: .report)?.id == provider.id { result.append("学情总结") }
         return result
     }
 }

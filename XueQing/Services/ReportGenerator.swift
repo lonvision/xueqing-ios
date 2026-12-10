@@ -31,14 +31,18 @@ struct WeeklyStats {
 
 enum ReportError: LocalizedError {
     case noData
-    var errorDescription: String? { "这一周还没有已批改的作业。请先 AI 批改或手动录入结果。" }
+    var errorDescription: String? { "这段时间还没有已批改的作业。请先 AI 批改或手动录入结果，或者换一个时间段。" }
 }
 
 enum ReportGenerator {
-    static func submissions(of student: Student, weekStart: Date) -> [Submission] {
+    static func submissions(of student: Student, in period: SummaryPeriod) -> [Submission] {
         student.submissions
-            .filter { $0.status == .done && Week.contains($0.date, weekStart: weekStart) }
+            .filter { $0.status == .done && period.contains($0.date) }
             .sorted { $0.date < $1.date }
+    }
+
+    static func submissions(of student: Student, weekStart: Date) -> [Submission] {
+        submissions(of: student, in: SummaryPeriod(start: weekStart, end: Week.end(of: weekStart)))
     }
 
     static func stats(_ subs: [Submission]) -> WeeklyStats {
@@ -59,30 +63,33 @@ enum ReportGenerator {
         return stats
     }
 
-    /// 生成（或覆盖）某个学生某一周的报告
+    /// 生成（或覆盖）某个学生某个时间段的学情总结
     @MainActor
-    static func generate(for student: Student, weekStart: Date, context: ModelContext) async throws -> WeeklyReport {
-        let subs = Self.submissions(of: student, weekStart: weekStart)
+    static func generate(for student: Student, period: SummaryPeriod, context: ModelContext) async throws -> WeeklyReport {
+        let subs = Self.submissions(of: student, in: period)
         guard !subs.isEmpty else { throw ReportError.noData }
         let stats = Self.stats(subs)
-        let lastWeek = Self.stats(Self.submissions(of: student, weekStart: Week.shift(weekStart, by: -1)))
+        let previous = period.previous
+        let before = Self.stats(Self.submissions(of: student, in: previous))
 
         let audience = AppConfig.audience
         let callName = audience == "家长" ? "孩子" : "该生"
         let system = """
-        你是一名\(AppConfig.grade)老师，需要根据学生一周的作业批改记录撰写学情周报，读者是\(audience)。
+        你是一名\(AppConfig.grade)老师，需要根据学生在一段时间内的作业批改记录撰写学情总结，读者是\(audience)。
         要求：
         - 只依据提供的数据，不要编造没有出现的题目或表现；
         - 称呼学生为“\(callName)”，不要出现真实姓名；
         - 使用以下小标题，纯文本输出，不要使用 Markdown 符号：
-          【本周概况】【做得好的地方】【需要加强】【典型错题】【下周建议】
-        - 语气真诚、具体、有建设性，全文 400 字以内。
+          【总体情况】【做得好的地方】【需要加强】【典型错题】【接下来的建议】
+        - 时间段较长时，注意描述前后变化趋势；
+        - 语气真诚、具体、有建设性，全文 \(period.dayCount > 14 ? 600 : 400) 字以内。
         """
 
         var lines: [String] = []
-        lines.append("本周共 \(stats.submissionCount) 次作业，合计 \(stats.total) 题，正确 \(stats.correct) 题，正确率 \(stats.accuracyText)。")
-        if lastWeek.submissionCount > 0 {
-            lines.append("上周正确率 \(lastWeek.accuracyText)（\(lastWeek.submissionCount) 次作业）。")
+        lines.append("统计时间：\(period.label)，共 \(period.dayCount) 天。")
+        lines.append("这段时间共 \(stats.submissionCount) 次作业，合计 \(stats.total) 题，正确 \(stats.correct) 题，正确率 \(stats.accuracyText)。")
+        if before.submissionCount > 0 {
+            lines.append("之前同样长度的时间段（\(previous.label)）正确率 \(before.accuracyText)（\(before.submissionCount) 次作业）。")
         }
         if !stats.detailText.isEmpty { lines.append(stats.detailText) }
         lines.append("\n逐次记录：")
@@ -99,12 +106,12 @@ enum ReportGenerator {
         let client = try AIClient.make(for: .report)
         let content = try await client.complete(system: system, text: lines.joined(separator: "\n"))
 
-        // 同一周只保留一份
-        for old in student.reports where Week.calendar.isDate(old.weekStart, inSameDayAs: weekStart) {
+        // 同一时间段只保留一份
+        for old in student.reports where old.period == period {
             context.delete(old)
         }
 
-        let report = WeeklyReport(weekStart: weekStart)
+        let report = WeeklyReport(period: period)
         context.insert(report)
         report.student = student
         report.submissionCount = stats.submissionCount
@@ -127,7 +134,7 @@ enum ReportPDF {
             .environment(\.colorScheme, .light)
 
         let renderer = ImageRenderer(content: view)
-        let name = "\(report.student?.name ?? "学生")-\(Week.fileLabel(report.weekStart))-学情周报.pdf"
+        let name = "\(report.student?.name ?? "学生")-\(report.period.fileLabel)-学情总结.pdf"
         let url = URL.temporaryDirectory.appending(path: name)
         var ok = false
         renderer.render { size, draw in

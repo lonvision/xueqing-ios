@@ -133,7 +133,7 @@ struct StudentsHomeView: View {
                 }
             }
             .confirmationDialog(
-                "删除「\(selectedClass?.name ?? "")」会同时删除班里所有学生、作业记录和周报，不能恢复。",
+                "删除「\(selectedClass?.name ?? "")」会同时删除班里所有学生、作业记录和学情总结，不能恢复。",
                 isPresented: $confirmingDeleteClass,
                 titleVisibility: .visible
             ) {

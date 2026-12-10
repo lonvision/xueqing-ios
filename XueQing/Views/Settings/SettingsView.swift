@@ -50,7 +50,7 @@ struct SettingsView: View {
                         )
                         roleTile(
                             icon: "doc.text",
-                            roleTitle: "学情周报撰写",
+                            roleTitle: "学情总结撰写",
                             providerName: store.provider(for: .report)?.name ?? "未选择",
                             subtitle: "纯文本高性价比",
                             subtitleColor: XueQingTheme.barSkyEnd
@@ -66,7 +66,7 @@ struct SettingsView: View {
                     }
                     .listRowBackground(XueQingTheme.cardBackground)
 
-                    Picker("周报生成", selection: roleBinding(.report)) {
+                    Picker("学情总结", selection: roleBinding(.report)) {
                         ForEach(store.providers) { p in
                             Text(p.name).tag(Optional(p.id))
                         }
@@ -95,7 +95,7 @@ struct SettingsView: View {
                 } header: {
                     Text("AI 服务角色分工")
                 } footer: {
-                    Text("批改作业需要支持图片的模型；周报只处理文字，可以选更便宜的服务。")
+                    Text("批改作业需要支持图片的模型；学情总结只处理文字，可以选更便宜的服务。")
                 }
 
                 // 2. 批改方式
@@ -155,7 +155,7 @@ struct SettingsView: View {
                 } header: {
                     Text("统一错误归类标签")
                 } footer: {
-                    Text("AI 只会从这些类型中选择，这样每周的统计才可比较。")
+                    Text("AI 只会从这些类型中选择，这样不同时间段的统计才可比较。")
                 }
 
                 // 5. 关于

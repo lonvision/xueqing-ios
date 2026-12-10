@@ -10,7 +10,7 @@ struct ReportDetailView: View {
         ScrollView {
             if editing {
                 XueQingCard {
-                    Text("编辑报告正文")
+                    Text("编辑总结正文")
                         .font(.caption.weight(.bold))
                         .foregroundStyle(XueQingTheme.chipForeground)
                         .padding(.bottom, 8)
@@ -27,7 +27,7 @@ struct ReportDetailView: View {
             }
         }
         .background(XueQingTheme.pageBackground.ignoresSafeArea())
-        .navigationTitle(report.student?.name ?? "学情周报")
+        .navigationTitle(report.student?.name ?? "学情总结")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {

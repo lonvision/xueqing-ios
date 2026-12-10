@@ -41,8 +41,9 @@ final class Student {
         self.sortIndex = sortIndex
     }
 
-    func report(forWeek weekStart: Date) -> WeeklyReport? {
-        reports.first { Week.calendar.isDate($0.weekStart, inSameDayAs: weekStart) }
+    /// 某个时间段的学情总结（起止日期都相同才算同一份）
+    func report(for period: SummaryPeriod) -> WeeklyReport? {
+        reports.first { $0.period == period }
     }
 }
 
@@ -191,11 +192,15 @@ final class Submission {
     }
 }
 
-// MARK: - 周报告
+// MARK: - 学情总结
+// 类名沿用 WeeklyReport，避免旧数据迁移；weekStart 现在表示时间段的第一天
 
 @Model
 final class WeeklyReport {
+    /// 时间段第一天
     var weekStart: Date
+    /// 时间段结束（不含当天）；旧版周报为空，表示一周
+    var periodEnd: Date?
     var createdAt: Date = Date.now
     var submissionCount: Int = 0
     var accuracy: Double = 0
@@ -203,7 +208,12 @@ final class WeeklyReport {
     var content: String = ""
     var student: Student?
 
-    init(weekStart: Date) {
-        self.weekStart = weekStart
+    init(period: SummaryPeriod) {
+        self.weekStart = period.start
+        self.periodEnd = period.end
+    }
+
+    var period: SummaryPeriod {
+        SummaryPeriod(start: weekStart, end: periodEnd ?? Week.end(of: weekStart))
     }
 }

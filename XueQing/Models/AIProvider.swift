@@ -97,7 +97,7 @@ struct AIPreset: Identifiable {
         AIPreset(id: "deepseek", name: "DeepSeek", kind: .openAICompatible,
                  baseURL: "https://api.deepseek.com/v1", model: "",
                  jsonMode: .object, supportsVision: false,
-                 note: "便宜，适合生成周报（纯文字）"),
+                 note: "便宜，适合生成学情总结（纯文字）"),
         AIPreset(id: "kimi", name: "Kimi", kind: .openAICompatible,
                  baseURL: "https://api.moonshot.cn/v1", model: "",
                  jsonMode: .object, supportsVision: true,
