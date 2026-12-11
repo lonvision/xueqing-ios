@@ -7,6 +7,7 @@ struct SettingsView: View {
     @AppStorage(AppConfig.Keys.audience) private var audience = "家长"
     @AppStorage(AppConfig.Keys.autoAnalyze) private var autoAnalyze = false
     @AppStorage(AppConfig.Keys.themeMode) private var themeModeRaw = AppThemeMode.dark.rawValue
+    @AppStorage(AppConfig.Keys.ocrEngine) private var ocrEngineRaw = OCREngine.paddle.rawValue
 
     @State private var errorTypes = AppConfig.errorTypes
     @State private var newType = ""
@@ -108,6 +109,24 @@ struct SettingsView: View {
                     Text(autoAnalyze
                          ? "拍完每份作业会立即加入 AI 批改队列。"
                          : "拍完只保存照片。需要时在作业详情、今日列表、学生页或报告页点「AI 批改」，也可以手动录入结果。")
+                }
+
+                // 本机文字识别
+                Section {
+                    Picker("识别引擎", selection: $ocrEngineRaw) {
+                        ForEach(OCREngine.allCases) { Text($0.label).tag($0.rawValue) }
+                    }
+                    .listRowBackground(XueQingTheme.cardBackground)
+                    NavigationLink {
+                        OCRTestView()
+                    } label: {
+                        Label("文字识别测试", systemImage: "text.viewfinder")
+                    }
+                    .listRowBackground(XueQingTheme.cardBackground)
+                } header: {
+                    Text("本机文字识别")
+                } footer: {
+                    Text("用于导入照片时自动识别科目，全部在手机上完成，不联网、不花 API 费用。\(OCREngine(rawValue: ocrEngineRaw)?.detail ?? "")。")
                 }
 
                 // 3. 教学信息

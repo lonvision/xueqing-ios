@@ -15,6 +15,7 @@ enum AppConfig {
         static let audience = "report.audience"
         static let autoAnalyze = "capture.autoAnalyze"
         static let themeMode = "ui.themeMode"
+        static let ocrEngine = "ocr.engine"
     }
 
     static let defaultErrorTypes = ["计算错误", "概念不清", "审题错误", "步骤缺失", "书写不规范", "未完成"]

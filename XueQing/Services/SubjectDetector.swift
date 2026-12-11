@@ -1,7 +1,6 @@
 import UIKit
-import Vision
 
-/// 识别作业照片的科目：在本机用系统文字识别（不联网、不花 API 费用）读出文字，再按关键词和字符特征打分。
+/// 识别作业照片的科目：用设置里选的本机文字识别引擎（手机自带 / PaddleOCR，不联网、不花 API 费用）读出文字，再按关键词和字符特征打分。
 ///
 /// - 纸上直接写了科目名（如「数学练习」「English」）最可靠；
 /// - 英语：拉丁字母占多数；
@@ -39,11 +38,11 @@ enum SubjectDetector {
 
     /// 识别一组照片的科目（最多看前 2 张）
     static func detect(_ images: [UIImage]) async -> Result? {
-        let sample = Array(images.prefix(2))
-        let text = await Task.detached(priority: .userInitiated) {
-            sample.map(recognizeText).joined(separator: "\n")
-        }.value
-        return classify(text)
+        var texts: [String] = []
+        for image in images.prefix(2) {
+            texts.append(await TextRecognizer.text(of: image))
+        }
+        return classify(texts.joined(separator: "\n"))
     }
 
     /// 根据识别出的文字判断科目
@@ -87,38 +86,5 @@ enum SubjectDetector {
         guard top.value - second >= 2 else { return nil }
         let confidence = min(0.9, 0.5 + (top.value - second) / 20)
         return Result(subject: top.key, confidence: confidence)
-    }
-
-    // MARK: - 系统文字识别
-
-    static func recognizeText(_ image: UIImage) -> String {
-        guard let cg = image.cgImage else { return "" }
-        let request = VNRecognizeTextRequest()
-        request.recognitionLevel = .accurate
-        request.recognitionLanguages = ["zh-Hans", "en-US"]
-        request.usesLanguageCorrection = false
-        let handler = VNImageRequestHandler(cgImage: cg, orientation: orientation(of: image), options: [:])
-        do {
-            try handler.perform([request])
-        } catch {
-            return ""
-        }
-        return (request.results ?? [])
-            .compactMap { $0.topCandidates(1).first?.string }
-            .joined(separator: "\n")
-    }
-
-    private static func orientation(of image: UIImage) -> CGImagePropertyOrientation {
-        switch image.imageOrientation {
-        case .up: .up
-        case .down: .down
-        case .left: .left
-        case .right: .right
-        case .upMirrored: .upMirrored
-        case .downMirrored: .downMirrored
-        case .leftMirrored: .leftMirrored
-        case .rightMirrored: .rightMirrored
-        @unknown default: .up
-        }
     }
 }
